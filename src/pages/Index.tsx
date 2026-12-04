@@ -5,12 +5,10 @@ import { ArticleCard } from "@/components/ArticleCard";
 import { CommentCard } from "@/components/CommentCard";
 import { ArticleCardSkeleton } from "@/components/ArticleCardSkeleton";
 import type { Post } from "@/services/api.interface";
-import { BookOpen, PenLine, MessageSquareReply, ChevronRight, Hash, MapPin, Globe, Users } from "lucide-react";
+import { BookOpen, PenLine, MessageSquareReply, Hash } from "lucide-react";
 import { fetchBlogPage, type FeedCursor, type BlogSort } from "@/services/steem.posts";
 import { useAppStore } from "@/store/useAppStore";
-import { siteConfig } from "@/config/site";
-import { getAvatarUrl } from "@/services/avatar";
-import { useOwnerProfile, useOwnerFollowCount, useBlogTags } from "@/hooks/useOwner";
+import { useBlogTags } from "@/hooks/useOwner";
 
 const PAGE_SIZE = 20;
 
@@ -27,8 +25,6 @@ export default function HomePage() {
 
   const { currentUser } = useAppStore();
   const observer = currentUser?.username;
-  const { data: profile } = useOwnerProfile();
-  const { data: followCount } = useOwnerFollowCount();
   const tags = useBlogTags(8);
 
   const [posts, setPosts] = useState<Post[]>([]);
@@ -91,39 +87,9 @@ export default function HomePage() {
     [loadMore],
   );
 
-  const displayName = profile?.name || siteConfig.name;
-
   /* ── Right sidebar ─────────────────────────────────────────────── */
   const sidebar = (
     <>
-      <div className="rounded-lg bg-card border border-border p-4 space-y-3">
-        <div className="flex items-center gap-3">
-          <img
-            src={getAvatarUrl(siteConfig.ownerAccount)}
-            alt=""
-            className="h-12 w-12 rounded-full object-cover border border-border"
-          />
-          <div className="min-w-0">
-            <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
-            <p className="text-xs text-muted-foreground font-mono truncate">@{siteConfig.ownerAccount}</p>
-          </div>
-        </div>
-        {profile?.about && <p className="text-sm text-muted-foreground">{profile.about}</p>}
-        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-          {followCount && (
-            <span className="flex items-center gap-1">
-              <Users className="h-3.5 w-3.5" /> {followCount.follower_count.toLocaleString()} followers
-            </span>
-          )}
-          {profile?.location && (
-            <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {profile.location}</span>
-          )}
-        </div>
-        <Link to="/about" className="flex items-center gap-1 text-xs text-primary hover:underline">
-          More about me <ChevronRight className="h-3 w-3" />
-        </Link>
-      </div>
-
       {tags.length > 0 && (
         <div className="rounded-lg bg-card border border-border p-4 space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
@@ -147,45 +113,11 @@ export default function HomePage() {
 
   return (
     <Layout sidebar={sidebar}>
-      {/* Hero */}
-      <section className="relative -mx-3 sm:mx-0 mb-5 overflow-hidden sm:rounded-xl border-b sm:border border-border bg-card">
-        {profile?.coverImage ? (
-          <img src={profile.coverImage} alt="" className="h-28 sm:h-36 w-full object-cover" />
-        ) : (
-          <div className="h-28 sm:h-36 w-full bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
-        )}
-        <div className="px-4 pb-4 flex items-end gap-3">
-          {/* Only the avatar overlaps the cover; the name sits below it */}
-          <img
-            src={getAvatarUrl(siteConfig.ownerAccount)}
-            alt={displayName}
-            className="-mt-8 sm:-mt-10 h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover border-4 border-card bg-muted shrink-0"
-          />
-          <div className="min-w-0 pt-2">
-            <h1 className="font-heading text-xl sm:text-2xl font-bold text-foreground leading-tight truncate">{displayName}</h1>
-            <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-0.5">
-              <span className="font-mono">@{siteConfig.ownerAccount}</span>
-              {profile?.website && (
-                <a
-                  href={profile.website.startsWith("http") ? profile.website : `https://${profile.website}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 hover:text-primary transition-colors"
-                >
-                  <Globe className="h-3 w-3" /> {profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
-                </a>
-              )}
-            </p>
-          </div>
-        </div>
-        {profile?.about && <p className="px-4 pb-4 -mt-2 text-sm text-muted-foreground xl:hidden">{profile.about}</p>}
-      </section>
-
       {/* Feed header */}
       <div className="flex items-center justify-between mb-4">
-        <h2 className="text-lg font-heading font-bold text-foreground">
+        <h1 className="text-lg font-heading font-bold text-foreground">
           {tab === "blog" ? "Latest on the blog" : tab === "posts" ? "Posts I wrote" : "Comments I wrote"}
-        </h2>
+        </h1>
         <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
           {tabs.map(({ key, label, icon: Icon, hint }) => (
             <button

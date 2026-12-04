@@ -34,12 +34,16 @@ export function useAdjustOwnerFollowers() {
     );
 }
 
-/** All the owner's posts plus recent resteems (see fetchBlogArchive). Shared by tags, search and About. */
-export function useBlogArchive() {
+/**
+ * All the owner's posts plus recent resteems (see fetchBlogArchive). Shared by tag pages, search and
+ * About. It is several MB, so pass `enabled: false` until it's actually needed.
+ */
+export function useBlogArchive(enabled = true) {
   return useQuery({
     queryKey: ['blog-archive', siteConfig.ownerAccount],
     queryFn: fetchBlogArchive,
     staleTime: STALE,
+    enabled,
   });
 }
 

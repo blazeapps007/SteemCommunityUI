@@ -21,7 +21,9 @@ export function BlogSearch({ onClose, autoFocus, className = '' }: BlogSearchPro
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
-  const { data: archive, isLoading } = useBlogArchive();
+  // The archive (every post) loads only once the search box is used, not on every page load
+  const [wanted, setWanted] = useState(!!autoFocus);
+  const { data: archive, isLoading } = useBlogArchive(wanted);
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
@@ -88,7 +90,7 @@ export function BlogSearch({ onClose, autoFocus, className = '' }: BlogSearchPro
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          onFocus={() => { if (q) setOpen(true); }}
+          onFocus={() => { setWanted(true); if (q) setOpen(true); }}
           placeholder="Search the blog..."
           aria-label="Search the blog"
           className="w-full pl-9 pr-8 py-1.5 rounded-md bg-muted border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"

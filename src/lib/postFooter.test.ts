@@ -6,7 +6,7 @@ const target = { siteName: 'Blaze Blogs', siteUrl: 'https://www.blazeblogs.com/'
 describe('postFooter', () => {
   it('adds a hidden origin note and a visible link to the content', () => {
     expect(withFooter('Hello world\n\n', target)).toBe(
-      'Hello world\n\n<!-- This content was originally created on https://www.blazeblogs.com -->\n\n---\n' +
+      'Hello world\n\n[//]: # (This content was originally created on https://www.blazeblogs.com)\n\n---\n' +
         '<sub>View on [Blaze Blogs](https://www.blazeblogs.com/post/blaze.apps/my-post)</sub>',
     );
   });
@@ -21,6 +21,12 @@ describe('postFooter', () => {
   });
 
   it('strips footers written by earlier versions', () => {
+    expect(
+      stripFooter(
+        'Body\n\n<!-- This content was originally created on https://www.blazeblogs.com -->\n\n---\n' +
+          '<sub>View on [Blaze Blogs](https://www.blazeblogs.com/post/blaze.apps/p)</sub>',
+      ),
+    ).toBe('Body');
     expect(stripFooter('Body\n\n---\n> *Posted from [Blaze Blogs](https://www.blazeblogs.com)*')).toBe('Body');
     expect(stripFooter('Body\n\n---\n> *This content was created on [#WoX](https://example.com)*')).toBe('Body');
   });
