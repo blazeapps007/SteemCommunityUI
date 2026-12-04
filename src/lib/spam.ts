@@ -6,6 +6,7 @@
  */
 export const SPAM_ACCOUNTS: readonly string[] = [
   'italygame',
+  'steem-seven',
 ];
 
 const spam = new Set(SPAM_ACCOUNTS.map((a) => a.toLowerCase()));

@@ -14,6 +14,8 @@ import { ArrowLeft, Clock, CornerDownRight, Share2, User } from 'lucide-react';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { RoleBadge } from '@/components/RoleBadge';
 import { isSpamAccount } from '@/lib/spam';
+import { track } from '@vercel/analytics/react';
+import { postPath } from '@/lib/postLink';
 
 export default function ArticlePage() {
   const { id, '*': rest, postId: shortParam } = useParams();
@@ -110,6 +112,15 @@ export default function ArticlePage() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
+
+  // Vercel Analytics: one "Post view" event per post opened, so the dashboard lists posts by title
+  // (page views alone are listed by address). Comment links count as a view of their post.
+  useEffect(() => {
+    if (!post) return;
+    track('Post view', { title: post.title.slice(0, 255), path: postPath(post) });
+    // once per post, not on every re-render of the same one
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [post?.id]);
 
   // Show the owner's posts under their short link, e.g. /p/114392917 (keeps #comments and history state)
   useEffect(() => {
