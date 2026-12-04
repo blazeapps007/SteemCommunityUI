@@ -95,8 +95,7 @@ const RUN_ROLES = ['owner', 'admin', 'mod'];
  * (posts, then comments, then most recent activity, then name):
  * - `run`: communities where they are owner, admin or mod
  * - `publish`: other communities they published posts in (subscribed or not)
- * - `subscribed`: other communities they're subscribed to (at most commented in)
- * Communities they only commented in without subscribing are left out.
+ * - `subscribed`: every other community they're subscribed to or have commented in
  */
 export function useCommunityActivity() {
   const owner = siteConfig.ownerAccount;
@@ -132,12 +131,10 @@ export function useCommunityActivity() {
       a.title.localeCompare(b.title);
     const all = [...map.values()];
     const isRun = (c: CommunityActivity) => RUN_ROLES.includes(c.role ?? '');
-    // `role` is set only for subscriptions
-    const isSubscribed = (c: CommunityActivity) => !!c.role;
     return {
       run: all.filter(isRun).sort(byActivity),
       publish: all.filter((c) => !isRun(c) && c.posts > 0).sort(byActivity),
-      subscribed: all.filter((c) => !isRun(c) && c.posts === 0 && isSubscribed(c)).sort(byActivity),
+      subscribed: all.filter((c) => !isRun(c) && c.posts === 0).sort(byActivity),
     };
   }, [subs, archive, comments, owner]);
 
