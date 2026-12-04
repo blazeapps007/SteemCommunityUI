@@ -1,4 +1,5 @@
 import type { ApiService, Post, Comment, User, Tag, Notification } from './api.interface';
+import { isSpamAccount } from '@/lib/spam';
 import { steemRpc } from './steem.rpc';
 import { fetchAccounts, fetchFollowCount } from './steem.accounts';
 import { fetchBlogPage, fetchPost, fetchAccountPosts, fetchBlogArchive, fetchBlogPostsByTag, topTags } from './steem.posts';
@@ -202,7 +203,7 @@ export const steemApi: ApiService = {
       throw new Error(err.error || `HTTP ${res.status}`);
     }
     const raw: RawNotification[] = await res.json();
-    return raw.map(mapNotification);
+    return raw.filter((n) => !isSpamAccount(n.account)).map(mapNotification);
   },
 
   async toggleBookmark(postId: string): Promise<void> {

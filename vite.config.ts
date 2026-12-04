@@ -12,7 +12,7 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   "/api/notifications": ["/server/notifications.ts", "notificationsHandler"],
   "/api/notifications/count": ["/server/notifications.ts", "notificationsHandler"],
 };
-const OG_PATHS = /^\/(about\/?|post\/.+|user\/.+)?$/;
+const OG_PATHS = /^\/(about\/?|post\/.+|p\/\d+\/?|user\/.+)?$/;
 
 function vercelDev(): Plugin {
   return {

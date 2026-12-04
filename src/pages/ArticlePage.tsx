@@ -6,39 +6,117 @@ import { Layout } from '@/components/Layout';
 import { VoteButtons } from '@/components/VoteButtons';
 import { CommentThread } from '@/components/CommentThread';
 import { TagChip } from '@/components/TagChip';
-import { fetchPost } from '@/services/steem.posts';
+import { fetchPost, resolveShortId } from '@/services/steem.posts';
 import { fetchComments } from '@/services/steem.comments';
 import { useAppStore } from '@/store/useAppStore';
 import type { Post, Comment as CommentType } from '@/services/api.interface';
-import { ArrowLeft, Clock, Share2, User } from 'lucide-react';
+import { ArrowLeft, Clock, CornerDownRight, Share2, User } from 'lucide-react';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { RoleBadge } from '@/components/RoleBadge';
+import { isSpamAccount } from '@/lib/spam';
 
 export default function ArticlePage() {
-  const { id, '*': rest } = useParams();
+  const { id, '*': rest, postId: shortParam } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const fullId = rest ? `${id}/${rest}` : id;
   const from = (location.state as { from?: { label: string; path: string } })?.from;
   const { currentUser } = useAppStore();
   const [post, setPost] = useState<Post | null>(null);
   const [comments, setComments] = useState<CommentType[]>([]);
   const [loading, setLoading] = useState(true);
+  // The post to show, as "author/permlink": from /post/author/permlink, or resolved from /p/<chain id>
+  const [target, setTarget] = useState<string | null>(null);
+  // Set when the URL points at a comment: the root post is shown and this comment highlighted
+  const [focus, setFocus] = useState<{ id: string; author: string } | null>(null);
+
+  const shortId = shortParam && /^\d+$/.test(shortParam) ? Number(shortParam) : null;
+  const longId = id ? (rest ? `${id}/${rest}` : id) : null;
 
   useEffect(() => {
-    if (!fullId || !fullId.includes('/')) return;
-    const [author, ...permParts] = fullId.split('/');
+    if (longId) {
+      if (longId.includes('/')) setTarget(longId);
+      else setLoading(false);
+      return;
+    }
+    if (shortId == null) {
+      setLoading(false);
+      return;
+    }
+    // Already showing it (we just swapped /post/… for its short link): nothing to resolve
+    if (post?.postId === shortId) return;
+    let cancelled = false;
+    setLoading(true);
+    resolveShortId(shortId)
+      .then((ref) => {
+        if (cancelled) return;
+        if (ref) setTarget(`${ref.author}/${ref.permlink}`);
+        else {
+          setPost(null);
+          setLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPost(null);
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+    // `post` is read only to skip re-resolving the post already on screen
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [longId, shortId]);
+
+  useEffect(() => {
+    if (!target) return;
+    const [author, ...permParts] = target.split('/');
     const permlink = permParts.join('/');
     if (!author || !permlink) return;
 
+    let cancelled = false;
+    const observer = currentUser?.username;
+    setLoading(true);
     setComments([]);
-    fetchPost(author, permlink, currentUser?.username).then((p) => {
+    setFocus(null);
+    (async () => {
+      // Spam accounts' posts and comments are hidden, so their links lead nowhere
+      if (isSpamAccount(author)) throw new Error('hidden');
+      const p = await fetchPost(author, permlink, observer);
+      if (cancelled) return;
+      if (p.depth && p.root) {
+        // A comment link: show its thread's root post, with this comment highlighted in the thread
+        setFocus({ id: p.id, author: p.author.username });
+        const root = await fetchPost(p.root.author, p.root.permlink, observer);
+        if (cancelled) return;
+        setPost(root);
+        setLoading(false);
+        // Load the thread deep enough to reach the comment
+        const thread = await fetchComments(root.author.username, p.root.permlink, observer, Math.max(6, p.depth));
+        if (!cancelled) setComments(thread);
+        return;
+      }
       setPost(p);
       setLoading(false);
-    }).catch(() => setLoading(false));
+      const thread = await fetchComments(author, permlink, observer);
+      if (!cancelled) setComments(thread);
+    })().catch(() => {
+      if (cancelled) return;
+      setPost(null);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target]);
 
-    fetchComments(author, permlink, currentUser?.username).then(setComments).catch(() => {});
-  }, [fullId]);
+  // Show the owner's posts under their short link, e.g. /p/114392917 (keeps #comments and history state)
+  useEffect(() => {
+    if (longId && post?.shortLink && post.postId && post.id === longId) {
+      navigate(`/p/${post.postId}${location.hash}`, { replace: true, state: location.state });
+    }
+  }, [longId, post, navigate, location.hash, location.state]);
 
   if (loading) {
     return (
@@ -72,6 +150,21 @@ export default function ArticlePage() {
           <ArrowLeft className="h-4 w-4" />
           Back to {from?.label || 'Feed'}
         </button>
+
+        {focus && (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mb-6 px-4 py-3 rounded-lg border border-primary/30 bg-primary/5 text-sm">
+            <CornerDownRight className="h-4 w-4 text-primary shrink-0" />
+            <span className="text-foreground/90">
+              You're viewing a reply by <span className="font-semibold">@{focus.author}</span> on this post.
+            </span>
+            <button
+              onClick={() => document.getElementById('focused-comment')?.scrollIntoView({ behavior: 'smooth', block: 'center' })}
+              className="font-medium text-primary hover:underline"
+            >
+              Jump to reply ↓
+            </button>
+          </div>
+        )}
 
         {/* Header */}
         <header className="space-y-4 mb-8">
@@ -137,7 +230,7 @@ export default function ArticlePage() {
 
         {/* Comments */}
         <div id="comments">
-          <CommentThread postId={post.id} comments={comments} />
+          <CommentThread postId={post.id} comments={comments} focusId={focus?.id} />
         </div>
       </article>
     </Layout>

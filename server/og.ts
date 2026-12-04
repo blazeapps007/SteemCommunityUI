@@ -1,11 +1,16 @@
 /**
- * Link previews for crawlers: on /, /about, /post/* and /user/*, bots get a tiny HTML page with
+ * Link previews for crawlers: on /, /about, /post/*, /p/<chain id> and /user/*, bots get a tiny HTML page with
  * OG/Twitter meta tags built from chain data. Returns null for normal visitors (serve the SPA).
  * Used by middleware.ts on Vercel and by the dev-server plugin in vite.config.ts.
  */
 
+import { searchByChainId } from "../src/lib/chainIdSearch.js";
+import { isSpamAccount } from "../src/lib/spam.js";
+
+// Link-preview fetchers and search crawlers (Discord, X/Twitter, Facebook/Messenger/iMessage, WhatsApp,
+// Telegram, Slack, LinkedIn, Bluesky, Mastodon, Reddit, Teams/Skype, …), plus a generic bot|crawler|spider catch-all
 const BOT_AGENTS =
-  /twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|telegram|linkedinbot|discordbot|slackbot|applebot|googlebot|bingbot|pinterest|embedly|rogerbot|quora|outbrain|W3C_Validator|ia_archiver|semrushbot|ahrefsbot/i;
+  /discordbot|twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|linkedinbot|slackbot|slack-imgproxy|bluesky|cardyb|mastodon|redditbot|skypeuripreview|microsoftpreview|iframely|embedly|pinterest|vkshare|viber|kakaotalk|snapchat|applebot|googlebot|google-inspectiontool|bingbot|duckduckbot|yandex|baiduspider|petalbot|quora|outbrain|rogerbot|W3C_Validator|ia_archiver|semrushbot|ahrefsbot|\bbot\b|crawler|spider/i;
 
 const RPC_NODES = (process.env.VITE_STEEM_RPC_NODES || "https://api.steemit.com")
   .split(",")
@@ -65,9 +70,15 @@ async function rpcRace<T>(method: string, params: unknown): Promise<T | null> {
 }
 
 interface RawPost {
+  id?: number;
+  author: string;
   title: string;
   body: string;
   json_metadata: string;
+  depth: number;
+  root_author: string;
+  root_permlink: string;
+  root_title: string;
 }
 
 interface RawAccount {
@@ -78,12 +89,50 @@ interface RawAccount {
 
 async function fetchPost(author: string, permlink: string) {
   const result = await rpcRace<RawPost>("condenser_api.get_content", [author, permlink]);
-  return result?.title ? result : null;
+  return result?.author ? result : null;
 }
 
 async function fetchAccount(username: string) {
   const result = await rpcRace<RawAccount[]>("condenser_api.get_accounts", [[username]]);
   return result?.[0] || null;
+}
+
+interface PostRef {
+  author: string;
+  permlink: string;
+}
+
+// Kept for the life of the function instance
+const shortLinkCache = new Map<number, PostRef>();
+
+/** Short link (/p/<chain id>) → one of the owner's posts; same search as the SPA (see chainIdSearch) */
+async function resolveShortId(chainId: number): Promise<PostRef | null> {
+  const cached = shortLinkCache.get(chainId);
+  if (cached) return cached;
+
+  // The owner's posts from the chain's blog index, oldest first (the order chain ids are assigned in)
+  const own: (PostRef & { entry_id: number })[] = [];
+  let start = -1; // newest; the API rejects a limit above start + 1
+  for (let i = 0; i < 50; i++) {
+    const limit = start < 0 ? 500 : Math.min(500, start + 1);
+    const page = await rpcRace<(PostRef & { entry_id: number })[]>("condenser_api.get_blog_entries", [OWNER, start, limit]);
+    if (!page) return null;
+    own.push(...page.filter((e) => e.author === OWNER));
+    const oldest = page[page.length - 1]?.entry_id ?? 0;
+    if (page.length < limit || oldest <= 0) break;
+    start = oldest - 1;
+  }
+  own.sort((a, b) => a.entry_id - b.entry_id);
+
+  const found = await searchByChainId(
+    own,
+    async (e) => (await rpcRace<RawPost>("condenser_api.get_content", [e.author, e.permlink]))?.id ?? null,
+    chainId,
+  );
+  if (!found) return null;
+  const ref = { author: found.author, permlink: found.permlink };
+  shortLinkCache.set(chainId, ref);
+  return ref;
 }
 
 
@@ -158,11 +207,15 @@ export async function ogResponse(req: Request): Promise<Response | null> {
   const logoImage = `${siteUrl}${LOGO_PATH}`;
 
   // ── /post/author/permlink ──────────────────────────────────────
+  // ── /post/author/permlink, or the short link /p/<chain id> ─────
   const postMatch = pathname.match(/^\/post\/([^/]+)\/(.+)$/);
-  if (postMatch) {
-    const [, author, permlink] = postMatch;
-    const postUrl = `${siteUrl}/post/${author}/${permlink}`;
-    const post = await fetchPost(author, permlink);
+  const shortMatch = pathname.match(/^\/p\/(\d+)\/?$/);
+  const shortRef = shortMatch ? await resolveShortId(Number(shortMatch[1])) : null;
+  if (postMatch || shortMatch) {
+    const [author, permlink] = postMatch ? [postMatch[1], postMatch[2]] : shortRef ? [shortRef.author, shortRef.permlink] : ["", ""];
+    const postUrl = shortMatch ? `${siteUrl}/p/${shortMatch[1]}` : `${siteUrl}/post/${author}/${permlink}`;
+    // Spam accounts' posts and comments get the generic site preview
+    const post = author && !isSpamAccount(author) ? await fetchPost(author, permlink) : null;
 
     if (!post) {
       return new Response(
@@ -171,18 +224,29 @@ export async function ogResponse(req: Request): Promise<Response | null> {
       );
     }
 
-    let image = logoImage;
-    try {
-      const meta = JSON.parse(post.json_metadata || "{}");
-      if (meta.image?.[0]) image = toHttps(meta.image[0]);
-    } catch { /* ignore */ }
+    const imageOf = (p: RawPost | null) => {
+      try {
+        const img = JSON.parse(p?.json_metadata || "{}").image?.[0];
+        return img ? toHttps(img) : null;
+      } catch {
+        return null;
+      }
+    };
+    // A comment: "RE: <post title>", its own text, and the post's image unless it has one itself
+    const isComment = post.depth > 0;
+    let image = imageOf(post);
+    if (!image && isComment) image = imageOf(await fetchPost(post.root_author, post.root_permlink));
+    const text = stripMarkdown(post.body || "");
+    const title = post.title || (isComment ? `RE: ${post.root_title}` : text.slice(0, 80) || SITE_NAME);
+    // The owner's posts are shared under their short link
+    const canonicalUrl = !shortMatch && !isComment && author === OWNER && post.id ? `${siteUrl}/p/${post.id}` : postUrl;
 
     return new Response(
       buildHtml({
-        title: post.title,
-        description: stripMarkdown(post.body || "").slice(0, 200),
-        image,
-        url: postUrl,
+        title,
+        description: text.slice(0, 200),
+        image: image || logoImage,
+        url: canonicalUrl,
         twitterCreator: author,
         twitterCard: "summary_large_image",
       }),

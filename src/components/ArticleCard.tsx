@@ -1,3 +1,4 @@
+import { postPath } from '@/lib/postLink';
 import { Link, useLocation } from 'react-router-dom';
 import { Clock, MessageCircle, BarChart3, MessageSquareText, Repeat2 } from 'lucide-react';
 import { BookmarkButton } from './BookmarkButton';
@@ -20,7 +21,7 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
   const location = useLocation();
   const linkState = { from: { label: fromLabel || 'Feed', path: location.pathname + location.search } };
 
-  const postLink = `/post/${post.id}`;
+  const postLink = postPath(post);
 
   const typeBadge = post.postType === 'poll' ? (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-primary/10 text-primary border border-primary/20">

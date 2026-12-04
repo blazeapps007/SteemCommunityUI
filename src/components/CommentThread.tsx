@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Send, ChevronDown, Loader2, MessageSquare } from 'lucide-react';
 import MarkdownPreview from '@uiw/react-markdown-preview';
 import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
@@ -13,9 +13,13 @@ import { Link } from 'react-router-dom';
 interface CommentThreadProps {
   postId: string;
   comments: Comment[];
+  /** "author/permlink" of a comment to highlight and scroll to (opened from a comment link) */
+  focusId?: string;
 }
 
-export function CommentThread({ postId, comments: initialComments }: CommentThreadProps) {
+const FocusContext = createContext<string | undefined>(undefined);
+
+export function CommentThread({ postId, comments: initialComments, focusId }: CommentThreadProps) {
   const [comments, setComments] = useState(initialComments);
   // Comments load after the post, so pick them up when the prop changes
   useEffect(() => { setComments(initialComments); }, [initialComments]);
@@ -80,6 +84,7 @@ export function CommentThread({ postId, comments: initialComments }: CommentThre
   };
 
   return (
+    <FocusContext.Provider value={focusId}>
     <div className="space-y-6">
       <h3 className="font-heading text-xl font-bold">Comments ({comments.length})</h3>
 
@@ -108,6 +113,7 @@ export function CommentThread({ postId, comments: initialComments }: CommentThre
         ))}
       </div>
     </div>
+    </FocusContext.Provider>
   );
 }
 
@@ -186,10 +192,19 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
   };
 
   const replies = loadedReplies ?? comment.replies;
+  const focused = useContext(FocusContext) === comment.id;
+  const cardRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (focused) cardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [focused]);
 
   return (
     <div className={`${depth > 0 ? 'ml-6 pl-4 border-l-2 border-border/40' : ''} ${comment.pending ? 'opacity-60' : ''}`}>
-      <div className="flex items-start gap-3 py-3 px-4 rounded-lg border border-border/60 bg-card/50 my-1.5">
+      <div
+        ref={cardRef}
+        id={focused ? 'focused-comment' : undefined}
+        className={`flex items-start gap-3 py-3 px-4 rounded-lg border my-1.5 scroll-mt-24 ${focused ? 'border-primary bg-primary/10 ring-2 ring-primary/40' : 'border-border/60 bg-card/50'}`}
+      >
         <Link to={`/user/${comment.author.username}`}>
           <img src={comment.author.avatar} alt="" className="h-7 w-7 rounded-full" />
         </Link>

@@ -5,12 +5,15 @@ import { ArticleCard } from '@/components/ArticleCard';
 import { FollowListDialog } from '@/components/FollowListDialog';
 import { siteConfig, frontendProfileUrl, frontendCommunityUrl } from '@/config/site';
 import { getAvatarUrl } from '@/services/avatar';
-import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunities, useAdjustOwnerFollowers } from '@/hooks/useOwner';
+import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
 import { FollowButton } from '@/components/FollowButton';
 import { topTags } from '@/services/steem.posts';
 import {
   Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
 } from 'lucide-react';
+
+/** Comment-only communities shown before "Show all" */
+const COMMENTED_SHOWN = 12;
 
 const ROLE_STYLE: Record<string, string> = {
   owner: 'bg-primary/15 text-primary border-primary/30',
@@ -24,14 +27,13 @@ export default function AboutPage() {
   const { data: followCount } = useOwnerFollowCount();
   const adjustFollowers = useAdjustOwnerFollowers();
   const { data: archive } = useBlogArchive();
-  const { data: communities } = useCommunities(owner);
+  const activity = useCommunityActivity();
   const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
+  const [allCommented, setAllCommented] = useState(false);
 
   const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
   const tags = useMemo(() => topTags(archive ?? [], 16), [archive]);
   const recent = ownPosts.slice(0, 3);
-  const leading = (communities ?? []).filter((c) => ['owner', 'admin', 'mod'].includes(c.role));
-  const others = (communities ?? []).filter((c) => !['owner', 'admin', 'mod'].includes(c.role));
 
   if (isLoading) {
     return (
@@ -162,32 +164,57 @@ export default function AboutPage() {
         )}
 
         {/* Communities */}
-        {(communities?.length ?? 0) > 0 && (
-          <section className="space-y-3">
+        {(activity.run.length > 0 || activity.publish.length > 0 || activity.comment.length > 0 || activity.subscribed.length > 0) && (
+          <section className="space-y-5">
             <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" /> Communities
             </h2>
-            {leading.length > 0 && (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                {leading.map((c) => (
-                  <CommunityCard key={c.id} id={c.id} title={c.title} role={c.role} roleTitle={c.roleTitle} />
-                ))}
+            {activity.run.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Communities I run</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activity.run.map((c) => (
+                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
+                  ))}
+                </div>
               </div>
             )}
-            {others.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {others.map((c) => (
-                  <a
-                    key={c.id}
-                    href={frontendCommunityUrl(c.id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="text-sm px-3 py-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
-                    title={c.roleTitle || undefined}
-                  >
-                    {c.title}
-                  </a>
-                ))}
+            {activity.publish.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where I publish</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activity.publish.map((c) => (
+                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {activity.comment.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where I comment</h3>
+                <div className="flex flex-wrap gap-2">
+                  {(allCommented ? activity.comment : activity.comment.slice(0, COMMENTED_SHOWN)).map((c) => (
+                    <CommunityChip key={c.id} community={c} count={c.comments} />
+                  ))}
+                  {activity.comment.length > COMMENTED_SHOWN && (
+                    <button
+                      onClick={() => setAllCommented((v) => !v)}
+                      className="text-sm px-3 py-1.5 rounded-lg text-primary hover:underline"
+                    >
+                      {allCommented ? 'Show fewer' : `Show all ${activity.comment.length}`}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+            {activity.subscribed.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Also subscribed</h3>
+                <div className="flex flex-wrap gap-2">
+                  {activity.subscribed.map((c) => (
+                    <CommunityChip key={c.id} community={c} />
+                  ))}
+                </div>
               </div>
             )}
           </section>
@@ -234,22 +261,47 @@ function Stat({
   );
 }
 
-function CommunityCard({ id, title, role, roleTitle }: { id: string; title: string; role: string; roleTitle: string }) {
+function CommunityCard({ community: c, countsLoading }: { community: CommunityActivity; countsLoading: boolean }) {
+  const counts = [
+    c.posts > 0 && `${c.posts} post${c.posts === 1 ? '' : 's'}`,
+    countsLoading ? '…' : c.comments > 0 && `${c.comments} comment${c.comments === 1 ? '' : 's'}`,
+  ].filter(Boolean);
   return (
     <a
-      href={frontendCommunityUrl(id)}
+      href={frontendCommunityUrl(c.id)}
       target="_blank"
       rel="noopener noreferrer"
       className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition-colors"
+      title={c.roleTitle || undefined}
     >
-      <img src={getAvatarUrl(id)} alt="" className="h-10 w-10 rounded-lg object-cover bg-muted shrink-0" loading="lazy" />
+      <img src={getAvatarUrl(c.id)} alt="" className="h-10 w-10 rounded-lg object-cover bg-muted shrink-0" loading="lazy" />
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-semibold text-foreground truncate">{title}</p>
-        <p className="text-xs text-muted-foreground truncate">{roleTitle || id}</p>
+        <p className="text-sm font-semibold text-foreground truncate">{c.title}</p>
+        <p className="text-xs text-muted-foreground truncate">
+          {counts.length ? counts.join(' · ') : c.roleTitle || c.id}
+          {c.lastActive && <> · last {new Date(c.lastActive).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</>}
+        </p>
       </div>
-      <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${ROLE_STYLE[role] ?? 'bg-muted text-muted-foreground border-border'}`}>
-        {role}
-      </span>
+      {c.role && ROLE_STYLE[c.role] && (
+        <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${ROLE_STYLE[c.role]}`}>
+          {c.role}
+        </span>
+      )}
+    </a>
+  );
+}
+
+function CommunityChip({ community: c, count }: { community: CommunityActivity; count?: number }) {
+  return (
+    <a
+      href={frontendCommunityUrl(c.id)}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
+      title={c.roleTitle || undefined}
+    >
+      {c.title}
+      {count !== undefined && <span className="text-xs text-muted-foreground/70">{count}</span>}
     </a>
   );
 }

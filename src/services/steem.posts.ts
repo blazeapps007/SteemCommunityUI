@@ -5,10 +5,13 @@ import { fetchSbdPrice } from './sbd-price';
 import { stripFooter } from '@/lib/postFooter';
 import { getAvatarUrl } from './avatar';
 import type { Post } from './api.interface';
+import { searchByChainId } from '@/lib/chainIdSearch';
 
 /** Raw post from bridge.get_account_posts / condenser_api.get_content */
 interface SteemRankedPost {
   post_id: number;
+  /** Chain comment id — condenser_api.get_content only */
+  id?: number;
   author: string;
   permlink: string;
   title: string;
@@ -31,6 +34,12 @@ interface SteemRankedPost {
   author_title?: string;
   /** Present on blog entries that the blog owner resteemed */
   reblogged_by?: string[];
+  /** 0 for top-level posts, n for a reply n levels down */
+  depth?: number;
+  parent_author?: string;
+  /** Thread root — condenser_api.get_content only (bridge has it only inside `url`) */
+  root_author?: string;
+  root_permlink?: string;
 }
 
 function extractImage(post: SteemRankedPost, meta: PostMeta): string {
@@ -95,6 +104,13 @@ function estimateReadingTime(body: string): number {
   return Math.max(1, Math.round(words / 200));
 }
 
+/** The thread's root post: explicit on get_content, else parsed from the url (/cat/@root/permlink#@author/permlink) */
+function rootOf(raw: SteemRankedPost): { author: string; permlink: string } | undefined {
+  if (raw.root_author && raw.root_permlink) return { author: raw.root_author, permlink: raw.root_permlink };
+  const m = raw.url?.split('#')[0].match(/@([^/]+)\/([^/?#]+)$/);
+  return m ? { author: m[1], permlink: m[2] } : undefined;
+}
+
 function mapPost(raw: SteemRankedPost, sbdToUsd: number, currentUsername?: string): Post {
   const payout = parseFloat(raw.pending_payout_value) || raw.payout || 0;
   const meta = parseMeta(raw);
@@ -150,6 +166,10 @@ function mapPost(raw: SteemRankedPost, sbdToUsd: number, currentUsername?: strin
     pollOptions,
     pollTotalVotes,
     rebloggedBy: raw.reblogged_by?.[0],
+    postId: raw.id || undefined,
+    depth: raw.depth ?? 0,
+    parentAuthor: raw.parent_author || undefined,
+    root: rootOf(raw),
     community: raw.community || undefined,
     communityTitle: raw.community_title || undefined,
   };
@@ -184,13 +204,20 @@ async function enrichPostsWithProfiles(posts: Post[]): Promise<Post[]> {
   }
 }
 
-/** Fetch a single post by author/permlink */
+/**
+ * Fetch a single post by author/permlink (condenser_api.get_content, which also gives the chain id
+ * used in short links).
+ */
 export async function fetchPost(author: string, permlink: string, observer?: string | null): Promise<Post> {
   const [raw, sbdToUsd] = await Promise.all([
     steemRpc<SteemRankedPost>('condenser_api.get_content', [author, permlink]),
     fetchSbdPrice(),
   ]);
+  if (!raw?.author) throw new Error('Post not found');
   const post = mapPost(raw, sbdToUsd, observer ?? undefined);
+  // Short links cover the owner's own top-level posts — the ones resolveShortId can search
+  post.shortLink = !!post.postId && raw.depth === 0 && author === siteConfig.ownerAccount;
+  if (post.shortLink) rememberShortLink(post.postId!, { author, permlink });
   const enriched = await enrichPostsWithProfiles([post]);
   return enriched[0];
 }
@@ -198,8 +225,9 @@ export async function fetchPost(author: string, permlink: string, observer?: str
 /**
  * `blog`  — everything on the account's blog, including resteems.
  * `posts` — only top-level posts the account authored.
+ * `comments` — replies the account wrote, newest first.
  */
-export type BlogSort = 'blog' | 'posts';
+export type BlogSort = 'blog' | 'posts' | 'comments';
 
 export interface BlogCursor {
   author: string;
@@ -256,31 +284,137 @@ export async function fetchBlogPage(
 }
 
 const ARCHIVE_PAGE_SIZE = BRIDGE_MAX_LIMIT;
+/** Resteems are read from the most recent 5 blog pages */
 const ARCHIVE_MAX_PAGES = 5;
+/** Safety cap for listing every own post (100 per page) */
+const OWN_POSTS_MAX_PAGES = 50;
 let archivePromise: Promise<Post[]> | null = null;
 
+async function collectPages(sort: BlogSort, maxPages: number): Promise<Post[]> {
+  const all: Post[] = [];
+  let cursor: BlogCursor | null = null;
+  for (let i = 0; i < maxPages; i++) {
+    const page = await fetchBlogPage(sort, ARCHIVE_PAGE_SIZE, null, cursor);
+    all.push(...page.posts);
+    if (!page.next) break;
+    cursor = page.next;
+  }
+  return all;
+}
+
 /**
- * The owner's most recent blog entries (up to 500, resteems included), fetched once per
- * page load. Used for the tag pages, sidebar topics, search, and the About page.
+ * Every post the owner wrote, plus the resteems on their recent blog pages, newest first
+ * (resteems by their original date). Fetched once per page load; used for tag pages, sidebar
+ * topics, search, and the About page (community activity).
+ *
+ * Own posts come from the `posts` listing because the bridge `blog` listing skips some of them.
  */
 export function fetchBlogArchive(): Promise<Post[]> {
   if (!archivePromise) {
     archivePromise = (async () => {
-      const all: Post[] = [];
-      let cursor: BlogCursor | null = null;
-      for (let i = 0; i < ARCHIVE_MAX_PAGES; i++) {
-        const page = await fetchBlogPage('blog', ARCHIVE_PAGE_SIZE, null, cursor);
-        all.push(...page.posts);
-        if (!page.next) break;
-        cursor = page.next;
-      }
-      return all;
+      const [own, blog] = await Promise.all([
+        collectPages('posts', OWN_POSTS_MAX_PAGES),
+        collectPages('blog', ARCHIVE_MAX_PAGES),
+      ]);
+      const resteems = blog.filter(p => p.rebloggedBy);
+      return [...own, ...resteems].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     })().catch((err) => {
       archivePromise = null; // allow a retry on the next call
       throw err;
     });
   }
   return archivePromise;
+}
+
+/** Safety cap for listing the owner's comments (100 per page) */
+const COMMENTS_MAX_PAGES = 20;
+let commentsPromise: Promise<Post[]> | null = null;
+
+/** Every comment the owner wrote (up to 2,000), newest first, once per page load. Used for community activity. */
+export function fetchOwnComments(): Promise<Post[]> {
+  if (!commentsPromise) {
+    commentsPromise = collectPages('comments', COMMENTS_MAX_PAGES).catch((err) => {
+      commentsPromise = null;
+      throw err;
+    });
+  }
+  return commentsPromise;
+}
+
+// ── Short links: /p/<chain id> ──────────────────────────────────────────────
+
+const SHORT_LINKS_KEY = 'blaze_short_links';
+
+function readShortLinks(): Record<string, BlogCursor> {
+  try {
+    return JSON.parse(localStorage.getItem(SHORT_LINKS_KEY) || '{}');
+  } catch {
+    return {};
+  }
+}
+
+/** Remember chain id → post, so revisiting a short link needs no search */
+export function rememberShortLink(chainId: number, ref: BlogCursor): void {
+  try {
+    const links = readShortLinks();
+    if (links[chainId]?.permlink === ref.permlink) return;
+    links[chainId] = ref;
+    localStorage.setItem(SHORT_LINKS_KEY, JSON.stringify(links));
+  } catch {
+    /* storage unavailable: resolving still works, just without the cache */
+  }
+}
+
+const chainIds = new Map<string, Promise<number | null>>();
+
+function fetchChainId(ref: BlogCursor): Promise<number | null> {
+  const k = `${ref.author}/${ref.permlink}`;
+  if (!chainIds.has(k)) {
+    chainIds.set(
+      k,
+      steemRpc<{ id?: number }>('condenser_api.get_content', [ref.author, ref.permlink])
+        .then(r => r?.id ?? null)
+        .catch(() => { chainIds.delete(k); return null; }),
+    );
+  }
+  return chainIds.get(k)!;
+}
+
+interface BlogEntry {
+  author: string;
+  permlink: string;
+  entry_id: number;
+}
+
+/**
+ * The owner's own posts, oldest first — the order chain ids are assigned in. Read from the chain's
+ * blog index (condenser_api.get_blog_entries: ~170 bytes per entry), which is complete; the bridge
+ * `blog` listing has been seen to skip posts.
+ */
+async function ownPostsOldestFirst(): Promise<BlogCursor[]> {
+  const own: BlogEntry[] = [];
+  let start = -1; // -1 = newest entry; the API rejects a limit above start + 1
+  for (let i = 0; i < 50; i++) {
+    const limit = start < 0 ? 500 : Math.min(500, start + 1);
+    const page = await steemRpc<BlogEntry[]>('condenser_api.get_blog_entries', [siteConfig.ownerAccount, start, limit]);
+    own.push(...page.filter(e => e.author === siteConfig.ownerAccount));
+    const oldest = page[page.length - 1]?.entry_id ?? 0;
+    if (page.length < limit || oldest <= 0) break;
+    start = oldest - 1;
+  }
+  return own.sort((x, y) => x.entry_id - y.entry_id).map(({ author, permlink }) => ({ author, permlink }));
+}
+
+/**
+ * Resolve a short link (/p/<chain id>) to one of the owner's posts: from this browser's cache,
+ * else by a k-ary search over their posts (see searchByChainId). Null if it is not theirs.
+ */
+export async function resolveShortId(chainId: number): Promise<BlogCursor | null> {
+  const cached = readShortLinks()[chainId];
+  if (cached) return cached;
+  const found = await searchByChainId(await ownPostsOldestFirst(), fetchChainId, chainId);
+  if (found) rememberShortLink(chainId, found);
+  return found;
 }
 
 /** The owner's own posts (resteems excluded) that carry `tag` — matches the counts from topTags. */

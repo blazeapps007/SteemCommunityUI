@@ -50,6 +50,16 @@ export interface Post {
   pollTotalVotes?: number;
   /** Set when this blog entry is a resteem: the account that resteemed it */
   rebloggedBy?: string;
+  /** The chain's comment id (condenser_api.get_content `id`); bridge results don't carry it */
+  postId?: number;
+  /** 0 for a top-level post; n for a comment n levels below its root post */
+  depth?: number;
+  /** For comments: who they reply to */
+  parentAuthor?: string;
+  /** For comments: the thread's root post */
+  root?: { author: string; permlink: string };
+  /** True for the owner's own top-level posts with a known chain id: they get the short /p/<postId> URL */
+  shortLink?: boolean;
   /** Community the post was published in (hive-123456), if any */
   community?: string;
   communityTitle?: string;

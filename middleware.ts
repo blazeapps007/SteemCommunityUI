@@ -4,7 +4,7 @@ import { next } from '@vercel/functions';
 import { ogResponse } from './server/og.js';
 
 export const config = {
-  matcher: ['/', '/about', '/post/:path*', '/user/:path*'],
+  matcher: ['/', '/about', '/post/:path*', '/p/:path*', '/user/:path*'],
 };
 
 export default async function middleware(request: Request): Promise<Response> {

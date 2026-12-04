@@ -4,6 +4,7 @@ import { stripFooter } from '@/lib/postFooter';
 import type { Comment } from './api.interface';
 import { fetchAccounts } from './steem.accounts';
 import { getAvatarUrl } from './avatar';
+import { isSpamAccount } from '@/lib/spam';
 
 interface SteemReply {
   id: number;
@@ -83,10 +84,12 @@ async function fetchRepliesRecursive(
     [author, permlink],
   );
 
-  if (!rawReplies || rawReplies.length === 0) return [];
+  // Spam accounts' comments are dropped along with the replies under them
+  const visible = (rawReplies ?? []).filter((r) => !isSpamAccount(r.author));
+  if (visible.length === 0) return [];
 
   const comments = await Promise.all(
-    rawReplies.map(async (raw) => {
+    visible.map(async (raw) => {
       const hasMoreReplies = raw.children > 0 && depth + 1 >= maxDepth;
       let nested: Comment[] = [];
       if (raw.children > 0 && depth + 1 < maxDepth) {
@@ -113,15 +116,17 @@ async function fetchRepliesRecursive(
 }
 
 /**
- * Fetch all comments for a post, with recursive nested replies.
+ * Fetch all comments for a post, with recursive nested replies down to `maxDepth` levels
+ * (raise it to reach a deep comment that should be shown, e.g. from a comment link).
  */
 export async function fetchComments(
   author: string,
   permlink: string,
   currentUsername?: string,
+  maxDepth = 6,
 ): Promise<Comment[]> {
   const sbdToUsd = await fetchSbdPrice();
-  const comments = await fetchRepliesRecursive(author, permlink, sbdToUsd, currentUsername);
+  const comments = await fetchRepliesRecursive(author, permlink, sbdToUsd, currentUsername, maxDepth);
   return enrichCommentsWithProfiles(comments);
 }
 

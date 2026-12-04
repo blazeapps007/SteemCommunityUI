@@ -1,3 +1,4 @@
+import { postPath } from '@/lib/postLink';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Search, X, Loader2, Repeat2 } from 'lucide-react';
@@ -48,7 +49,7 @@ export function BlogSearch({ onClose, autoFocus, className = '' }: BlogSearchPro
   }, []);
 
   const goTo = (post: Post) => {
-    navigate(`/post/${post.id}`, { state: { from: { label: 'Search', path: location.pathname } } });
+    navigate(postPath(post), { state: { from: { label: 'Search', path: location.pathname } } });
     setQuery('');
     setOpen(false);
     onClose?.();

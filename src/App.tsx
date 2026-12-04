@@ -34,6 +34,8 @@ const App = () => (
             <Route path="/login" element={<LoginPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/post/:id/*" element={<ArticlePage />} />
+            {/* Short link: /p/<chain id> for the owner's own posts */}
+            <Route path="/p/:postId" element={<ArticlePage />} />
             <Route path="/write" element={<WritePage />} />
             <Route path="/tag/:tag" element={<TagPage />} />
             <Route path="/user/:username" element={<ProfilePage />} />

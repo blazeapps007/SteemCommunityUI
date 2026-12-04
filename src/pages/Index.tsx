@@ -2,9 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { ArticleCard } from "@/components/ArticleCard";
+import { CommentCard } from "@/components/CommentCard";
 import { ArticleCardSkeleton } from "@/components/ArticleCardSkeleton";
 import type { Post } from "@/services/api.interface";
-import { BookOpen, PenLine, ChevronRight, Hash, MapPin, Globe, Users } from "lucide-react";
+import { BookOpen, PenLine, MessageSquareReply, ChevronRight, Hash, MapPin, Globe, Users } from "lucide-react";
 import { fetchBlogPage, type BlogCursor, type BlogSort } from "@/services/steem.posts";
 import { useAppStore } from "@/store/useAppStore";
 import { siteConfig } from "@/config/site";
@@ -16,11 +17,13 @@ const PAGE_SIZE = 20;
 const tabs: { key: BlogSort; label: string; icon: React.ElementType; hint: string }[] = [
   { key: "blog", label: "Blog", icon: BookOpen, hint: "Everything on my blog, including resteems" },
   { key: "posts", label: "My Posts", icon: PenLine, hint: "Only posts I wrote" },
+  { key: "comments", label: "Comments", icon: MessageSquareReply, hint: "Replies I wrote, opened in their thread" },
 ];
 
 export default function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const tab: BlogSort = searchParams.get("tab") === "posts" ? "posts" : "blog";
+  const tabParam = searchParams.get("tab");
+  const tab: BlogSort = tabParam === "posts" || tabParam === "comments" ? tabParam : "blog";
 
   const { currentUser } = useAppStore();
   const observer = currentUser?.username;
@@ -181,7 +184,7 @@ export default function HomePage() {
       {/* Feed header */}
       <div className="flex items-center justify-between mb-4">
         <h2 className="text-lg font-heading font-bold text-foreground">
-          {tab === "blog" ? "Latest on the blog" : "Posts I wrote"}
+          {tab === "blog" ? "Latest on the blog" : tab === "posts" ? "Posts I wrote" : "Comments I wrote"}
         </h2>
         <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
           {tabs.map(({ key, label, icon: Icon, hint }) => (
@@ -207,15 +210,19 @@ export default function HomePage() {
         </div>
       ) : (
         <div className="space-y-0 sm:space-y-3">
-          {posts.map((post, i) => (
-            <ArticleCard
-              key={post.id}
-              post={post}
-              variant={i === 0 ? "featured" : "default"}
-              index={i % PAGE_SIZE}
-              fromLabel={tab === "blog" ? "Blog" : "My Posts"}
-            />
-          ))}
+          {posts.map((post, i) =>
+            tab === "comments" ? (
+              <CommentCard key={post.id} comment={post} index={i % PAGE_SIZE} />
+            ) : (
+              <ArticleCard
+                key={post.id}
+                post={post}
+                variant={i === 0 ? "featured" : "default"}
+                index={i % PAGE_SIZE}
+                fromLabel={tab === "blog" ? "Blog" : "My Posts"}
+              />
+            ),
+          )}
 
           {loadingMore && (
             <div className="space-y-3">
