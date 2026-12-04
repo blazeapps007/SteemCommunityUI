@@ -164,21 +164,21 @@ export default function AboutPage() {
             <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" /> Communities
             </h2>
-            {activity.run.length > 0 && (
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Communities I run</h3>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {activity.run.map((c) => (
-                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
-                  ))}
-                </div>
-              </div>
-            )}
             {activity.publish.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where I publish</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activity.publish.map((c) => (
+                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
+                  ))}
+                </div>
+              </div>
+            )}
+            {activity.run.length > 0 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Communities I manage</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  {activity.run.map((c) => (
                     <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
                   ))}
                 </div>

@@ -24,7 +24,7 @@ interface CommunityPickerProps {
 
 /**
  * Where a post goes: the author's own blog or one of their communities. Communities are grouped like
- * on the About page (run / publish / other subscriptions) and ordered by how much the owner posts and
+ * on the About page (publish / manage / other subscriptions) and ordered by how much the owner posts and
  * comments there, with a search box.
  */
 export function CommunityPicker({ id, value, onChange, communities, loading }: CommunityPickerProps) {
@@ -105,16 +105,16 @@ export function CommunityPicker({ id, value, onChange, communities, loading }: C
                 <Check className={cn('h-4 w-4 shrink-0 text-primary', value === '' ? 'opacity-100' : 'opacity-0')} />
               </CommandItem>
             </CommandGroup>
-            {groups.run.length > 0 && (
-              <>
-                <CommandSeparator />
-                <CommandGroup heading="Communities I run">{groups.run.map(item)}</CommandGroup>
-              </>
-            )}
             {groups.publish.length > 0 && (
               <>
                 <CommandSeparator />
                 <CommandGroup heading="Where I publish">{groups.publish.map(item)}</CommandGroup>
+              </>
+            )}
+            {groups.run.length > 0 && (
+              <>
+                <CommandSeparator />
+                <CommandGroup heading="Communities I manage">{groups.run.map(item)}</CommandGroup>
               </>
             )}
             {groups.other.length > 0 && (

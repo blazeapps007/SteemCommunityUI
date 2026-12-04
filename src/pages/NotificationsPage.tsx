@@ -40,7 +40,7 @@ export default function NotificationsPage() {
           )}
           {!loading && !error && notifications.length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-12">
-              {currentUser ? 'No notifications yet.' : 'Log in to see your notifications.'}
+              {currentUser ? 'No new notifications.' : 'Log in to see your notifications.'}
             </p>
           )}
           {notifications.map(n => {
