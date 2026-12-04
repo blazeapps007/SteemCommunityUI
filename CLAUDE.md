@@ -77,6 +77,10 @@ Login ownership is proven only in the browser: a Keychain signature or the posti
 - Frontend config is in `src/config/site.ts` (`siteConfig`: `ownerAccount`, `name`, `siteUrl`, RPC nodes, timeout, each with a default) plus `isOwner()`. The logo (`AppLogo`, favicon, and the OG image for `/`) is `public/logo.png`, with a small copy at `public/logo-192.png` and a favicon at `public/logo-32.png`. `index.html` meta tags are hardcoded for blaze.apps.
 - `sample-env` is the env template. Variables the code reads: `VITE_OWNER_ACCOUNT`, `VITE_OWNER_NAME` (display name, e.g. on resteem labels), `VITE_SITE_NAME`, `VITE_SITE_URL` (if unset, posts get no footer), `VITE_STEEM_FRONTEND_URL` (where profile and community links open; default blazedit.xyz), `VITE_STEEM_RPC_NODES` (defaults to api.steemit.com), `VITE_STEEM_RPC_TIMEOUT`, and the server-only `COINMARKETCAP_API_KEY`. `server/og.ts` reads the same `VITE_*` names from `process.env`. On Vercel, set them under Project → Settings → Environment Variables.
 
+### Ads
+
+`src/components/Ads.tsx` renders A-ADS "Adaptive" iframes: `SideAd` at the bottom of `Layout`'s right column (xl+, every page except `wide` ones and `sidebar={false}`) and `FooterAd`, a fixed banner above the mobile bottom nav / over the content column on desktop, with a spacer and `--footer-ad-h` (read by `BackToTop`). Each can be closed for the browser session (`blaze_ads_closed` in sessionStorage). Unit ids: `siteConfig.ads` (`VITE_AADS_SIDE_UNIT`, `VITE_AADS_FOOTER_UNIT`; empty turns one off).
+
 ### Styling
 
 Dark mode only by default (`next-themes`, `defaultTheme="dark"`, `enableSystem={false}`). Colors are HSL CSS variables in `src/index.css`. Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (code/tags). shadcn primitives are in `src/components/ui/`.

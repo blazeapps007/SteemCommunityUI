@@ -18,6 +18,11 @@ export const siteConfig = {
   rpcTimeout: Number(env.VITE_STEEM_RPC_TIMEOUT) || 8000,
   /** Steem front end that outbound profile and community links open in */
   frontendUrl: ((env.VITE_STEEM_FRONTEND_URL as string) || 'https://blazedit.xyz').replace(/\/$/, ''),
+  /** A-ADS ad unit ids for the right-hand column and the bottom banner; set one to '' to turn it off */
+  ads: {
+    side: ((env.VITE_AADS_SIDE_UNIT as string | undefined) ?? '2464184').trim(),
+    footer: ((env.VITE_AADS_FOOTER_UNIT as string | undefined) ?? '2464184').trim(),
+  },
 };
 
 /** Profile page on the Steem front end, e.g. https://blazedit.xyz/blaze.apps */
