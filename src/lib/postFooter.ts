@@ -1,31 +1,49 @@
-import { siteConfig } from '@/config/site';
-
-// Footer written by the previous community build of this app — still stripped when read back
-const LEGACY_MARKER = '\n\n---\n> *This content was created on [#WoX](';
-
-// Unique marker — everything from here to the end is stripped when reading back
-const FOOTER_MARKER = '\n\n---\n> *Posted from ';
-
 /**
- * Attribution footer appended to posts published from this site, linking back to it.
- * Empty when VITE_SITE_URL isn't configured (no point linking to nowhere).
+ * The note added to the end of posts and comments the owner publishes from this site: a hidden HTML
+ * comment saying where the content was created, and a visible "View on <site>" link to it here.
+ * Steem front ends don't render HTML comments, so only the link shows there. This site strips the
+ * whole footer when it reads content back.
+ *
+ * Dependency-free (callers pass the site's name and URL), so server/og.ts can strip footers too.
  */
-export function getPostFooter(): string {
-  if (!siteConfig.siteUrl) return '';
-  return `${FOOTER_MARKER}[${siteConfig.name}](${siteConfig.siteUrl})*`;
+
+/** Start of the current footer; everything from here to the end is the footer */
+const FOOTER_MARKER = '\n\n<!-- This content was originally created on ';
+
+/** Footers written by earlier versions of this app, still stripped when read back */
+const LEGACY_MARKERS = [
+  '\n\n---\n> *Posted from ',
+  '\n\n---\n> *This content was created on [#WoX](',
+];
+
+export interface FooterTarget {
+  /** Display name, e.g. "Blaze Blogs" */
+  siteName: string;
+  /** e.g. https://www.blazeblogs.com; no footer when empty */
+  siteUrl: string;
+  author: string;
+  /** Known before broadcasting, so the link can point at the content itself */
+  permlink: string;
 }
 
-/** Appends the attribution footer to a post body. */
-export function withFooter(body: string): string {
-  return body.trimEnd() + getPostFooter();
+/** The footer for one post or comment ('' when the site URL isn't configured) */
+export function contentFooter({ siteName, siteUrl, author, permlink }: FooterTarget): string {
+  if (!siteUrl) return '';
+  const url = siteUrl.replace(/\/$/, '');
+  return `${FOOTER_MARKER}${url} -->\n\n---\n<sub>View on [${siteName}](${url}/post/${author}/${permlink})</sub>`;
+}
+
+/** Appends the footer to a post or comment body */
+export function withFooter(body: string, target: FooterTarget): string {
+  return body.trimEnd() + contentFooter(target);
 }
 
 /**
- * Strips this site's attribution footer (current or legacy) from a body read back from Steem.
- * Safe to call on any body — no-op if no footer is present.
+ * Strips this site's footer (current or legacy) from a body read back from Steem.
+ * Safe to call on any body: a no-op when no footer is present.
  */
 export function stripFooter(body: string): string {
-  for (const marker of [FOOTER_MARKER, LEGACY_MARKER]) {
+  for (const marker of [FOOTER_MARKER, ...LEGACY_MARKERS]) {
     const idx = body.lastIndexOf(marker);
     if (idx !== -1) return body.slice(0, idx).trimEnd();
   }

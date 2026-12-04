@@ -9,6 +9,13 @@ import { broadcastCommentWithKey, broadcastCommentWithKeychain, getStoredPosting
 import { useAppStore } from '@/store/useAppStore';
 import { useToast } from '@/hooks/use-toast';
 import { Link } from 'react-router-dom';
+import { siteConfig, isOwner } from '@/config/site';
+import { withFooter } from '@/lib/postFooter';
+
+/** The owner's comments carry the site's footer (hidden origin note + "View on …" link); visitors' don't */
+function commentBody(text: string, author: string, permlink: string): string {
+  return isOwner(author) ? withFooter(text, { siteName: siteConfig.name, siteUrl: siteConfig.siteUrl, author, permlink }) : text;
+}
 
 interface CommentThreadProps {
   postId: string;
@@ -59,7 +66,7 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
       author: currentUser.username,
       permlink,
       title: '',
-      body: newComment,
+      body: commentBody(newComment, currentUser.username, permlink),
       jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
     };
 
@@ -167,7 +174,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
       author: currentUser.username,
       permlink,
       title: '',
-      body: replyBody,
+      body: commentBody(replyBody, currentUser.username, permlink),
       jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
     };
 

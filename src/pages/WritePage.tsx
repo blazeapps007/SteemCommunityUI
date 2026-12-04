@@ -109,7 +109,8 @@ export default function WritePage() {
       author: currentUser.username,
       permlink,
       title: title.trim(),
-      body: withFooter(body),
+      // Hidden "originally created on" note and a "View on Blaze Blogs" link to this post
+      body: withFooter(body, { siteName: siteConfig.name, siteUrl: siteConfig.siteUrl, author: currentUser.username, permlink }),
       jsonMetadata,
       beneficiaries: [] as { account: string; weight: number }[],
     };

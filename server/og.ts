@@ -6,6 +6,7 @@
 
 import { searchByChainId } from "../src/lib/chainIdSearch.js";
 import { isSpamAccount } from "../src/lib/spam.js";
+import { stripFooter } from "../src/lib/postFooter.js";
 
 // Link-preview fetchers and search crawlers (Discord, X/Twitter, Facebook/Messenger/iMessage, WhatsApp,
 // Telegram, Slack, LinkedIn, Bluesky, Mastodon, Reddit, Teams/Skype, …), plus a generic bot|crawler|spider catch-all
@@ -236,7 +237,7 @@ export async function ogResponse(req: Request): Promise<Response | null> {
     const isComment = post.depth > 0;
     let image = imageOf(post);
     if (!image && isComment) image = imageOf(await fetchPost(post.root_author, post.root_permlink));
-    const text = stripMarkdown(post.body || "");
+    const text = stripMarkdown(stripFooter(post.body || ""));
     const title = post.title || (isComment ? `RE: ${post.root_title}` : text.slice(0, 80) || SITE_NAME);
     // The owner's posts are shared under their short link
     const canonicalUrl = !shortMatch && !isComment && author === OWNER && post.id ? `${siteUrl}/p/${post.id}` : postUrl;
