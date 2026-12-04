@@ -11,9 +11,6 @@ import {
   Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
 } from 'lucide-react';
 
-/** Comment-only communities shown before "Show all" */
-const COMMENTED_SHOWN = 12;
-
 const ROLE_STYLE: Record<string, string> = {
   owner: 'bg-primary/15 text-primary border-primary/30',
   admin: 'bg-primary/15 text-primary border-primary/30',
@@ -28,7 +25,6 @@ export default function AboutPage() {
   const { data: archive } = useBlogArchive();
   const activity = useCommunityActivity();
   const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
-  const [allCommented, setAllCommented] = useState(false);
 
   const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
   const tags = useBlogTags(16);
@@ -163,7 +159,7 @@ export default function AboutPage() {
         )}
 
         {/* Communities */}
-        {(activity.run.length > 0 || activity.publish.length > 0 || activity.comment.length > 0 || activity.subscribed.length > 0) && (
+        {(activity.run.length > 0 || activity.publish.length > 0 || activity.subscribed.length > 0) && (
           <section className="space-y-5">
             <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
               <Shield className="h-5 w-5 text-primary" /> Communities
@@ -188,30 +184,13 @@ export default function AboutPage() {
                 </div>
               </div>
             )}
-            {activity.comment.length > 0 && (
-              <div className="space-y-2">
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where I comment</h3>
-                <div className="flex flex-wrap gap-2">
-                  {(allCommented ? activity.comment : activity.comment.slice(0, COMMENTED_SHOWN)).map((c) => (
-                    <CommunityChip key={c.id} community={c} count={c.comments} />
-                  ))}
-                  {activity.comment.length > COMMENTED_SHOWN && (
-                    <button
-                      onClick={() => setAllCommented((v) => !v)}
-                      className="text-sm px-3 py-1.5 rounded-lg text-primary hover:underline"
-                    >
-                      {allCommented ? 'Show fewer' : `Show all ${activity.comment.length}`}
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
             {activity.subscribed.length > 0 && (
               <div className="space-y-2">
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Also subscribed</h3>
                 <div className="flex flex-wrap gap-2">
+                  {/* Most commented first; the number is how many comments I left there */}
                   {activity.subscribed.map((c) => (
-                    <CommunityChip key={c.id} community={c} />
+                    <CommunityChip key={c.id} community={c} count={c.comments || undefined} />
                   ))}
                 </div>
               </div>

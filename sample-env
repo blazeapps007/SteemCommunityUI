@@ -18,6 +18,5 @@ VITE_STEEM_RPC_TIMEOUT="8000"
 # Optional: SBD price from CoinMarketCap; without it /api/sbd-price uses CoinGecko
 COINMARKETCAP_API_KEY="your-cmc-api-key-optional"
 
-# A-ADS ad units (a-ads.com): right-hand column and bottom banner. Empty = no ad there.
-VITE_AADS_SIDE_UNIT="2464184"
-VITE_AADS_FOOTER_UNIT="2464184"
+# A-ADS ad unit (a-ads.com) for the right-hand column. Empty = no ad.
+VITE_AADS_UNIT="2464184"

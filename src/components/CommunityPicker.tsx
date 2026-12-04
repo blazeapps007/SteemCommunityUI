@@ -35,7 +35,7 @@ export function CommunityPicker({ id, value, onChange, communities, loading }: C
     // Activity order (posts, then comments, then latest), limited to subscriptions; until activity
     // has loaded, subscriptions keep their own order (highest role first)
     const order = new Map(
-      [...activity.run, ...activity.publish, ...activity.comment, ...activity.subscribed].map((c, i) => [c.id, i]),
+      [...activity.run, ...activity.publish, ...activity.subscribed].map((c, i) => [c.id, i]),
     );
     const posts = new Map(activity.publish.map((c) => [c.id, c.posts]));
     const sorted = [...communities].sort((a, b) => (order.get(a.id) ?? 1e9) - (order.get(b.id) ?? 1e9));
@@ -44,7 +44,7 @@ export function CommunityPicker({ id, value, onChange, communities, loading }: C
       publish: sorted.filter((c) => !RUN_ROLES.includes(c.role) && posts.has(c.id)),
       other: sorted.filter((c) => !RUN_ROLES.includes(c.role) && !posts.has(c.id)),
     };
-  }, [communities, activity.run, activity.publish, activity.comment, activity.subscribed]);
+  }, [communities, activity.run, activity.publish, activity.subscribed]);
 
   const selected = communities.find((c) => c.id === value);
   const pick = (next: string) => {

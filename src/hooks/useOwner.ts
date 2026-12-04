@@ -91,12 +91,12 @@ export interface CommunityActivity {
 const RUN_ROLES = ['owner', 'admin', 'mod'];
 
 /**
- * The owner's communities in three groups, each ordered by how much they publish there
- * (posts, then comments, then most recent activity):
+ * The owner's communities in three groups, each ordered by how much they use them
+ * (posts, then comments, then most recent activity, then name):
  * - `run`: communities where they are owner, admin or mod
  * - `publish`: other communities they published posts in (subscribed or not)
- * - `comment`: other communities where they only commented
- * - `subscribed`: subscribed but no activity yet, alphabetical
+ * - `subscribed`: other communities they're subscribed to (at most commented in)
+ * Communities they only commented in without subscribing are left out.
  */
 export function useCommunityActivity() {
   const owner = siteConfig.ownerAccount;
@@ -126,14 +126,18 @@ export function useCommunityActivity() {
     }
 
     const byActivity = (a: CommunityActivity, b: CommunityActivity) =>
-      b.posts - a.posts || b.comments - a.comments || b.lastActive.localeCompare(a.lastActive);
+      b.posts - a.posts ||
+      b.comments - a.comments ||
+      b.lastActive.localeCompare(a.lastActive) ||
+      a.title.localeCompare(b.title);
     const all = [...map.values()];
     const isRun = (c: CommunityActivity) => RUN_ROLES.includes(c.role ?? '');
+    // `role` is set only for subscriptions
+    const isSubscribed = (c: CommunityActivity) => !!c.role;
     return {
       run: all.filter(isRun).sort(byActivity),
       publish: all.filter((c) => !isRun(c) && c.posts > 0).sort(byActivity),
-      comment: all.filter((c) => !isRun(c) && c.posts === 0 && c.comments > 0).sort(byActivity),
-      subscribed: all.filter((c) => !isRun(c) && c.posts + c.comments === 0).sort((a, b) => a.title.localeCompare(b.title)),
+      subscribed: all.filter((c) => !isRun(c) && c.posts === 0 && isSubscribed(c)).sort(byActivity),
     };
   }, [subs, archive, comments, owner]);
 

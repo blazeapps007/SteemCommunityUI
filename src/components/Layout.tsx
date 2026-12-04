@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { BackToTop } from '@/components/BackToTop';
 import { LeftSidebar } from '@/components/LeftSidebar';
 import { BottomNav } from '@/components/BottomNav';
-import { SideAd, FooterAd } from '@/components/Ads';
+import { SideAd } from '@/components/Ads';
 
 interface LayoutProps {
   children: ReactNode;
@@ -43,10 +43,6 @@ export function Layout({ children, sidebar, wide }: LayoutProps) {
         </div>
         <BackToTop />
       </div>
-
-      {/* Bottom banner ad: above the mobile nav, over the content column on desktop */}
-      <FooterAd />
-
       {/* Mobile bottom nav — hidden on lg+ */}
       <BottomNav />
     </>
