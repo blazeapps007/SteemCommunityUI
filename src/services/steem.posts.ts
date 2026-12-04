@@ -262,10 +262,12 @@ export async function fetchBlogPage(
   start?: FeedCursor | null,
   account: string = siteConfig.ownerAccount,
 ): Promise<BlogPage> {
-  if (sort === 'blog' && account === siteConfig.ownerAccount && !(start && 'author' in start)) {
-    return fetchOwnerBlogPage(limit, observer, start && 'entryId' in start ? start.entryId : null);
-  }
-  return fetchBridgePage(sort, limit, observer, start && 'author' in start ? start : null, account);
+  const page = sort === 'blog' && account === siteConfig.ownerAccount && !(start && 'author' in start)
+    ? await fetchOwnerBlogPage(limit, observer, start && 'entryId' in start ? start.entryId : null)
+    : await fetchBridgePage(sort, limit, observer, start && 'author' in start ? start : null, account);
+  // Links to the owner's posts go straight to /p/<chain id>
+  await attachShortLinks(page.posts);
+  return page;
 }
 
 async function fetchOwnerBlogPage(limit: number, observer: string | null | undefined, start: number | null): Promise<BlogPage> {
@@ -360,6 +362,7 @@ export function fetchBlogArchive(): Promise<Post[]> {
         collectPages('blog', ARCHIVE_MAX_PAGES),
       ]);
       const resteems = blog.filter(p => p.rebloggedBy);
+      await attachShortLinks(own);
       return [...own, ...resteems].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
     })().catch((err) => {
       archivePromise = null; // allow a retry on the next call
@@ -396,6 +399,16 @@ function readShortLinks(): Record<string, BlogCursor> {
   }
 }
 
+/** Remember several chain id → post pairs in one write */
+function rememberShortLinks(refs: Record<number, BlogCursor>): void {
+  if (!Object.keys(refs).length) return;
+  try {
+    localStorage.setItem(SHORT_LINKS_KEY, JSON.stringify({ ...readShortLinks(), ...refs }));
+  } catch {
+    /* storage unavailable */
+  }
+}
+
 /** Remember chain id → post, so revisiting a short link needs no search */
 export function rememberShortLink(chainId: number, ref: BlogCursor): void {
   try {
@@ -406,6 +419,62 @@ export function rememberShortLink(chainId: number, ref: BlogCursor): void {
   } catch {
     /* storage unavailable: resolving still works, just without the cache */
   }
+}
+
+/** The owner's own top-level posts: the ones with a /p/<chain id> short link */
+function hasShortLink(p: Post): boolean {
+  return p.author.username === siteConfig.ownerAccount && !p.rebloggedBy && !p.depth;
+}
+
+/** Post.id is "author/permlink" */
+function permlinkOf(p: Post): string {
+  return p.id.slice(p.id.indexOf('/') + 1);
+}
+
+/** /api/post-ids answers up to 50 permlinks per request */
+const POST_IDS_BATCH = 50;
+
+/**
+ * Gives the owner's posts in `posts` their chain id and short link (in place), so links to them go
+ * straight to /p/<id> instead of /post/author/permlink. Ids come from the post itself (the blog index
+ * includes them), the short-link cache, or /api/post-ids. A post whose id can't be found keeps
+ * its long link, and ArticlePage swaps in the short one after it loads.
+ */
+export async function attachShortLinks(posts: Post[]): Promise<void> {
+  const cached = new Map(Object.entries(readShortLinks()).map(([id, ref]) => [`${ref.author}/${ref.permlink}`, Number(id)]));
+  const learned: Record<number, BlogCursor> = {};
+  const missing: Post[] = [];
+  for (const p of posts) {
+    if (!hasShortLink(p)) continue;
+    p.postId ??= cached.get(p.id);
+    if (p.postId) {
+      p.shortLink = true;
+      if (!cached.has(p.id)) learned[p.postId] = { author: p.author.username, permlink: permlinkOf(p) };
+    } else {
+      missing.push(p);
+    }
+  }
+
+  for (let i = 0; i < missing.length; i += POST_IDS_BATCH) {
+    const batch = missing.slice(i, i + POST_IDS_BATCH);
+    // Sorted, so the same set of posts hits the same CDN-cached URL
+    const permlinks = [...new Set(batch.map(p => permlinkOf(p)))].sort();
+    try {
+      const res = await fetch(`/api/post-ids?permlinks=${permlinks.join(',')}`);
+      if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) break;
+      const { ids } = (await res.json()) as { ids: Record<string, number> };
+      for (const p of batch) {
+        const id = ids[permlinkOf(p)];
+        if (!id) continue;
+        p.postId = id;
+        p.shortLink = true;
+        learned[id] = { author: p.author.username, permlink: permlinkOf(p) };
+      }
+    } catch {
+      break; // no API (e.g. `vite preview`) or offline: keep the long links
+    }
+  }
+  rememberShortLinks(learned);
 }
 
 const chainIds = new Map<string, Promise<number | null>>();
