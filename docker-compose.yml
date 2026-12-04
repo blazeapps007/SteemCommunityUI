@@ -1,0 +1,10 @@
+services:
+  blazeui:
+    build: .
+    ports:
+      - "8888:8888"
+    # Copy sample-env to .env and fill it in; Supabase + JWT_SECRET are needed for
+    # sign-in, bookmarks and drafts. Without .env the blog still works read-only.
+    env_file:
+      - path: .env
+        required: false

@@ -1,0 +1,24 @@
+const env = import.meta.env;
+
+/**
+ * Personal-site configuration. The whole app is scoped to one Steem account
+ * (`ownerAccount`): the feed is that account's blog, /about is that account's
+ * profile, and only that account may publish from /write.
+ */
+export const siteConfig = {
+  name: (env.VITE_SITE_NAME as string) || 'Blaze Blogs',
+  ownerAccount: ((env.VITE_OWNER_ACCOUNT as string) || 'blaze.apps').trim().toLowerCase(),
+  /** How the owner is named in the UI, e.g. "Shared by Blaze Apps" on resteems */
+  ownerName: (env.VITE_OWNER_NAME as string) || 'Blaze Apps',
+  siteUrl: ((env.VITE_SITE_URL as string) || '').replace(/\/$/, ''),
+  rpcNodes: ((env.VITE_STEEM_RPC_NODES as string) || 'https://api.steemit.com')
+    .split(',')
+    .map((n) => n.trim())
+    .filter(Boolean),
+  rpcTimeout: Number(env.VITE_STEEM_RPC_TIMEOUT) || 8000,
+};
+
+/** True when `username` is the site owner (the only account allowed to publish). */
+export function isOwner(username?: string | null): boolean {
+  return !!username && username.toLowerCase() === siteConfig.ownerAccount;
+}

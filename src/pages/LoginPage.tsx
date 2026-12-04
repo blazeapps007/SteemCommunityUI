@@ -12,6 +12,7 @@ import {
 import { storePostingKey } from '@/services/steem.broadcast';
 import { KeyRound, Shield, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
 import { AppLogo } from '@/components/AppLogo';
+import { siteConfig } from '@/config/site';
 import { toast } from 'sonner';
 
 export default function LoginPage() {
@@ -99,10 +100,10 @@ export default function LoginPage() {
           <div className="text-center mb-8">
             <AppLogo className="h-12 w-12 mx-auto mb-4 text-primary" />
             <h1 className="font-heading text-3xl font-bold text-foreground">
-              Sign in to SteemDev
+              Sign in to {siteConfig.name}
             </h1>
             <p className="text-muted-foreground mt-2">
-              Use your Steem account to sign in
+              Sign in with your Steem account to vote, comment and save posts
             </p>
           </div>
 
@@ -216,7 +217,7 @@ export default function LoginPage() {
             <div className="rounded-lg bg-muted/50 p-3 border border-border/50">
               <p className="text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">Signature Message:</span>{' '}
-                "Login to SteemDev [timestamp]"
+                "Login to {siteConfig.name} [timestamp]"
               </p>
               <p className="text-xs text-muted-foreground mt-1">
                 A timestamped message will be signed to verify your identity.

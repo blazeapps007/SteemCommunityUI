@@ -13,6 +13,8 @@ export interface SteemProfile {
   reputation: number;
   created: string;
   accountAge: string;
+  /** Total posts + comments ever made */
+  postCount: number;
 }
 
 interface RawAccount {
@@ -21,6 +23,7 @@ interface RawAccount {
   posting_json_metadata: string;
   json_metadata: string;
   created: string;
+  post_count?: number;
 }
 
 function formatAccountAge(created: string): string {
@@ -79,6 +82,7 @@ function parseProfile(raw: RawAccount): SteemProfile {
     reputation: repScore,
     created: raw.created,
     accountAge: formatAccountAge(raw.created),
+    postCount: raw.post_count ?? 0,
   };
 }
 

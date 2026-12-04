@@ -1,22 +1,22 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Users, PenSquare, BarChart3, MessageSquare } from 'lucide-react';
+import { Home, UserRound, PenSquare, Bookmark } from 'lucide-react';
 import { useAppStore } from '@/store/useAppStore';
+import { isOwner } from '@/config/site';
 
 export function BottomNav() {
   const location = useLocation();
   const { currentUser } = useAppStore();
 
   const isActive = (to: string) => {
-    if (to === '/') return location.pathname === '/' && !location.search;
+    if (to === '/') return location.pathname === '/';
     return location.pathname === to || location.pathname.startsWith(to + '/');
   };
 
   const tabs = [
-    { to: '/', label: 'Home', icon: Home },
-    { to: '/community', label: 'Community', icon: Users },
-    { to: '/forums', label: 'Forums', icon: MessageSquare },
-    { to: '/polls', label: 'Polls', icon: BarChart3 },
-    ...(currentUser ? [{ to: '/write', label: 'Write', icon: PenSquare }] : []),
+    { to: '/', label: 'Blog', icon: Home },
+    { to: '/about', label: 'About', icon: UserRound },
+    ...(currentUser ? [{ to: '/saved', label: 'Saved', icon: Bookmark }] : []),
+    ...(isOwner(currentUser?.username) ? [{ to: '/write', label: 'Write', icon: PenSquare }] : []),
   ];
 
   return (

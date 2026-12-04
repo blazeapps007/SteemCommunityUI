@@ -138,13 +138,13 @@ export default function ProfilePage() {
           />
         )}
 
-        {/* Posts from our community */}
+        {/* Recent top-level posts */}
         <div className="space-y-4">
           {posts.map((post, i) => (
             <ArticleCard key={post.id} post={post} variant="default" index={i} fromLabel={`${profile.name}'s Profile`} />
           ))}
           {posts.length === 0 && (
-            <p className="text-center text-muted-foreground py-8">No posts in this community yet.</p>
+            <p className="text-center text-muted-foreground py-8">No posts yet.</p>
           )}
         </div>
       </div>

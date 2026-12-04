@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import MarkdownPreview from '@uiw/react-markdown-preview';
+import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
 import { Layout } from '@/components/Layout';
 import { VoteButtons } from '@/components/VoteButtons';
 import { CommentThread } from '@/components/CommentThread';
@@ -29,16 +30,8 @@ export default function ArticlePage() {
     const permlink = permParts.join('/');
     if (!author || !permlink) return;
 
+    setComments([]);
     fetchPost(author, permlink, currentUser?.username).then((p) => {
-      // Redirect polls and forum threads to their own pages
-      if (p.postType === 'poll') {
-        navigate(`/polls/${permlink}`, { replace: true });
-        return;
-      }
-      if (p.postType === 'forum') {
-        navigate(`/forums/${permlink}`, { replace: true });
-        return;
-      }
       setPost(p);
       setLoading(false);
     }).catch(() => setLoading(false));
@@ -104,15 +97,15 @@ export default function ArticlePage() {
           </div>
         </header>
 
-        {/* Cover */}
-        {post.coverImage && (
+        {/* Cover — skipped when the body already shows that image, to avoid it appearing twice */}
+        {post.coverImage && !post.body.includes(post.coverImage) && (
           <img src={post.coverImage} alt={post.title} className="w-full rounded-xl mb-8 shadow-soft" />
         )}
 
         {/* Body */}
         <div className="mb-8" data-color-mode="auto">
           <MarkdownPreview
-            source={post.body}
+            source={normalizeSteemMarkdown(post.body)}
             className="md-preview-themed"
             style={{ backgroundColor: 'transparent', color: 'inherit' }}
           />

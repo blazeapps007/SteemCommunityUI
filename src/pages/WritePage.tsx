@@ -2,7 +2,8 @@ import { useState, useMemo, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { useAppStore } from '@/store/useAppStore';
-import { communityConfig } from '@/config/community';
+import { siteConfig, isOwner } from '@/config/site';
+import { useCommunities } from '@/hooks/useOwner';
 import {
   broadcastCommentWithKey,
   broadcastCommentWithKeychain,
@@ -10,9 +11,10 @@ import {
   getStoredPostingKey,
 } from '@/services/steem.broadcast';
 import { createDraft, updateDraft, fetchDrafts, deleteDraft, type Draft } from '@/services/drafts.service';
-import { ArrowLeft, Send, Save, Tag, X, Settings, Eye, Columns2, Pencil, LogIn, FolderOpen, Trash2, ChevronDown, ChevronUp, Clock } from 'lucide-react';
+import { ArrowLeft, Send, Save, Tag, X, Settings, Eye, Columns2, Pencil, LogIn, FolderOpen, Trash2, ChevronDown, ChevronUp, Clock, Lock } from 'lucide-react';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
 import MarkdownPreview from '@uiw/react-markdown-preview';
+import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
 import { toast } from 'sonner';
 import { withFooter } from '@/lib/postFooter';
 
@@ -40,7 +42,12 @@ export default function WritePage() {
   const [saving, setSaving] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
   const [mode, setMode] = useState<EditorMode>('write');
-  const [category, setCategory] = useState('');
+  /** '' = the author's own blog; otherwise a community id (hive-123456) */
+  const [destination, setDestination] = useState('');
+  const { data: communities = [], isLoading: communitiesLoading } = useCommunities(
+    isOwner(currentUser?.username) ? currentUser!.username : null,
+  );
+  const destinationTitle = communities.find(c => c.id === destination)?.title;
 
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
@@ -79,18 +86,25 @@ export default function WritePage() {
     if (!currentUser || !title.trim() || !body.trim()) return;
     setPublishing(true);
 
-    const allTags = [...tags];
-    if (category && !allTags.includes(category)) allTags.unshift(category);
+    // Steem's category is the parent_permlink: the community id when posting into a
+    // community (also listed first in tags, as condenser does), else the first tag.
+    const allTags = destination ? [destination, ...tags.filter(t => t !== destination)] : [...tags];
+    const parentPermlink = destination || tags[0];
+    if (!parentPermlink) {
+      toast.error('Add at least one tag — the first tag is the category for blog posts.');
+      setPublishing(false);
+      return;
+    }
 
     const jsonMetadata = JSON.stringify({
       tags: allTags,
-      app: 'steemdev/1.0',
+      app: 'blazeui/1.0',
       format: 'markdown',
     });
 
     const broadcastParams = {
       parentAuthor: '',
-      parentPermlink: communityConfig.communityId,
+      parentPermlink,
       author: currentUser.username,
       permlink,
       title: title.trim(),
@@ -121,7 +135,6 @@ export default function WritePage() {
     setSaving(true);
     try {
       const allTags = [...tags];
-      if (category && !allTags.includes(category)) allTags.unshift(category);
 
       if (draftId) {
         await updateDraft(draftId, { title, body, tags: allTags });
@@ -178,7 +191,7 @@ export default function WritePage() {
             <Pencil className="h-12 w-12 text-muted-foreground mx-auto" />
             <h1 className="font-heading text-2xl font-bold text-foreground">Sign in to Write</h1>
             <p className="text-muted-foreground text-sm">
-              You need to be logged in to create posts on the community.
+              Only @{siteConfig.ownerAccount} can publish on this site.
             </p>
             <Link
               to="/login"
@@ -193,7 +206,31 @@ export default function WritePage() {
     );
   }
 
-  const categories = ['worldnews', 'photography', 'art', 'technology', 'science', 'travel', 'food', 'music', 'gaming', 'sports'];
+  // Visitors can sign in to vote and comment, but only the owner publishes here
+  if (!isOwner(currentUser.username)) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-6 px-4">
+          <div className="rounded-2xl border border-border bg-card p-8 md:p-12 text-center max-w-md w-full space-y-4">
+            <Lock className="h-12 w-12 text-muted-foreground mx-auto" />
+            <h1 className="font-heading text-2xl font-bold text-foreground">This is a personal blog</h1>
+            <p className="text-muted-foreground text-sm">
+              Only @{siteConfig.ownerAccount} can publish here. You're signed in as @{currentUser.username} —
+              you can still vote, comment and save posts.
+            </p>
+            <Link
+              to="/"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-90 transition-opacity"
+            >
+              Back to the blog
+            </Link>
+          </div>
+        </div>
+      </Layout>
+    );
+  }
+
+  const needsTag = !destination && tags.length === 0;
 
   return (
     <Layout wide>
@@ -278,7 +315,7 @@ export default function WritePage() {
                 <div className="rounded-xl border border-border bg-card p-6 overflow-auto" style={{ maxHeight: 740 }}>
                   <div data-color-mode="auto">
                     <MarkdownPreview
-                      source={body || '*Start writing to see a preview…*'}
+                      source={body ? normalizeSteemMarkdown(body) : '*Start writing to see a preview…*'}
                       className="md-preview-themed"
                       style={{ backgroundColor: 'transparent', color: 'inherit' }}
                     />
@@ -300,12 +337,12 @@ export default function WritePage() {
                   />
                   <div>
                     <p className="text-sm font-semibold text-foreground">{currentUser.username}</p>
-                    <p className="text-xs text-muted-foreground">Just now · {category || 'Uncategorized'}</p>
+                    <p className="text-xs text-muted-foreground">Just now · {destinationTitle || (tags[0] ? `#${tags[0]}` : 'My blog')}</p>
                   </div>
                 </div>
                 <div data-color-mode="auto">
                   <MarkdownPreview
-                    source={body || '*Start writing to see a preview…*'}
+                    source={body ? normalizeSteemMarkdown(body) : '*Start writing to see a preview…*'}
                     className="md-preview-themed"
                     style={{ backgroundColor: 'transparent', color: 'inherit' }}
                   />
@@ -384,19 +421,33 @@ export default function WritePage() {
                 Post Settings
               </h3>
 
-              {/* Category */}
+              {/* Destination: own blog or one of the owner's communities */}
               <div className="space-y-1.5">
-                <label className="text-xs font-medium text-foreground">Category</label>
+                <label htmlFor="post-destination" className="text-xs font-medium text-foreground">Post to</label>
                 <select
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
+                  id="post-destination"
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
                   className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
                 >
-                  <option value="">Select category</option>
-                  {categories.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
+                  <option value="">My blog (no community)</option>
+                  {communities.length > 0 && (
+                    <optgroup label="Communities">
+                      {communities.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.title}{c.role !== 'guest' ? ` · ${c.role}` : ''}
+                        </option>
+                      ))}
+                    </optgroup>
+                  )}
                 </select>
+                <p className="text-[11px] text-muted-foreground">
+                  {communitiesLoading
+                    ? 'Loading your communities…'
+                    : destination
+                      ? <>Posting into <span className="font-mono">{destination}</span>.</>
+                      : 'Posts to your own blog. The first tag becomes the category.'}
+                </p>
               </div>
 
               {/* Tags */}
@@ -443,7 +494,7 @@ export default function WritePage() {
               <h3 className="font-semibold text-sm text-foreground">Publishing</h3>
               <button
                 onClick={publish}
-                disabled={publishing || !title.trim() || !body.trim()}
+                disabled={publishing || !title.trim() || !body.trim() || needsTag}
                 className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
               >
                 <Send className="h-4 w-4" />
@@ -458,7 +509,11 @@ export default function WritePage() {
                 {saving ? 'Saving...' : draftId ? 'Update Draft' : 'Save as Draft'}
               </button>
               <p className="text-xs text-muted-foreground text-center">
-                Your post will be visible to all users once published.
+                {needsTag
+                  ? 'Add at least one tag to publish to your blog.'
+                  : destinationTitle
+                    ? `Publishes to @${currentUser.username}'s blog and the ${destinationTitle} community.`
+                    : `Publishes to @${currentUser.username}'s blog.`}
               </p>
             </div>
           </div>

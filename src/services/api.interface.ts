@@ -48,6 +48,11 @@ export interface Post {
   /** Poll options (when postType === 'poll') */
   pollOptions?: { label: string; votes: number }[];
   pollTotalVotes?: number;
+  /** Set when this blog entry is a resteem: the account that resteemed it */
+  rebloggedBy?: string;
+  /** Community the post was published in (hive-123456), if any */
+  community?: string;
+  communityTitle?: string;
 }
 
 export interface Comment {
@@ -82,74 +87,6 @@ export interface Notification {
   read: boolean;
 }
 
-export interface WalletTransaction {
-  id: string;
-  type: 'author_reward' | 'curation_reward' | 'transfer';
-  amount: string;
-  currency: string;
-  timestamp: string;
-  memo?: string;
-}
-
-export interface Community {
-  name: string;
-  title: string;
-  description: string;
-  members: number;
-  pendingRewards: string;
-  activePosters: number;
-  subscribers: number;
-  flagText?: string;
-}
-
-export interface ForumThread {
-  id: string;
-  title: string;
-  body: string;
-  author: User;
-  createdAt: string;
-  replyCount: number;
-  lastReplyAt: string;
-  pinned: boolean;
-  tags: string[];
-  votes: number;
-}
-
-export interface ForumReply {
-  id: string;
-  threadId: string;
-  author: User;
-  body: string;
-  createdAt: string;
-  votes: number;
-  userVote: number;
-  replies: ForumReply[];
-}
-
-export interface Poll {
-  id: string;
-  title: string;
-  description: string;
-  author: User;
-  createdAt: string;
-  endsAt: string;
-  options: PollOption[];
-  totalVotes: number;
-  userVotedOptionId?: string;
-  closed: boolean;
-  payout: number;
-  commentCount: number;
-  votes: number;
-  userVote: number;
-  tags: string[];
-}
-
-export interface PollOption {
-  id: string;
-  label: string;
-  votes: number;
-}
-
 export interface ApiService {
   getPosts(tag?: string, sort?: string): Promise<Post[]>;
   getPostById(id: string): Promise<Post>;
@@ -161,19 +98,6 @@ export interface ApiService {
   getUserPosts(username: string): Promise<Post[]>;
   getTags(): Promise<Tag[]>;
   getNotifications(username?: string): Promise<Notification[]>;
-  getWalletHistory(): Promise<WalletTransaction[]>;
-  getCommunity(): Promise<Community>;
-  getCommunityMembers(): Promise<User[]>;
-  getTopContentCreators(): Promise<User[]>;
   toggleBookmark(postId: string): Promise<void>;
   followUser(username: string): Promise<void>;
-  getForumThreads(): Promise<ForumThread[]>;
-  getForumThread(id: string): Promise<ForumThread>;
-  getForumReplies(threadId: string): Promise<ForumReply[]>;
-  addForumReply(threadId: string, body: string, parentId?: string): Promise<ForumReply>;
-  createForumThread(data: Partial<ForumThread>): Promise<ForumThread>;
-  getPolls(): Promise<Poll[]>;
-  getPoll(id: string): Promise<Poll>;
-  createPoll(data: { title: string; description: string; options: string[]; endsAt: string; tags?: string[] }): Promise<Poll>;
-  votePoll(pollId: string, optionId: string): Promise<Poll>;
 }

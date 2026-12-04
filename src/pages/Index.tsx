@@ -1,141 +1,200 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useSearchParams, Link } from "react-router-dom";
 import { Layout } from "@/components/Layout";
 import { ArticleCard } from "@/components/ArticleCard";
 import { ArticleCardSkeleton } from "@/components/ArticleCardSkeleton";
 import type { Post } from "@/services/api.interface";
-import { TrendingUp, Users, Star, Flame, Clock, ChevronRight, Hash } from "lucide-react";
-import { useInfiniteScroll } from "@/hooks/useInfiniteScroll";
-import { fetchRankedPosts, fetchPinnedPosts } from "@/services/steem.posts";
+import { BookOpen, PenLine, ChevronRight, Hash, MapPin, Globe, Users } from "lucide-react";
+import { fetchBlogPage, type BlogCursor, type BlogSort } from "@/services/steem.posts";
 import { useAppStore } from "@/store/useAppStore";
+import { siteConfig } from "@/config/site";
 import { getAvatarUrl } from "@/services/avatar";
-import { fetchAccounts, type SteemProfile } from "@/services/steem.accounts";
+import { useOwnerProfile, useOwnerFollowCount, useBlogTags } from "@/hooks/useOwner";
 
-type FeedTab = "featured" | "trending" | "hot" | "latest";
+const PAGE_SIZE = 20;
 
-const tabs = [
-  { key: "featured" as FeedTab, label: "Featured", icon: Star },
-  { key: "trending" as FeedTab, label: "Trending", icon: TrendingUp },
-  { key: "hot" as FeedTab, label: "Hot", icon: Flame },
-  { key: "latest" as FeedTab, label: "Latest", icon: Clock },
+const tabs: { key: BlogSort; label: string; icon: React.ElementType; hint: string }[] = [
+  { key: "blog", label: "Blog", icon: BookOpen, hint: "Everything on my blog, including resteems" },
+  { key: "posts", label: "My Posts", icon: PenLine, hint: "Only posts I wrote" },
 ];
 
 export default function HomePage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const validTabs: FeedTab[] = ["featured", "trending", "hot", "latest"];
-  const initialTab = validTabs.includes(searchParams.get("tab") as FeedTab)
-    ? (searchParams.get("tab") as FeedTab)
-    : "featured";
+  const tab: BlogSort = searchParams.get("tab") === "posts" ? "posts" : "blog";
 
   const { currentUser } = useAppStore();
-  const [posts, setPosts] = useState<Post[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState<FeedTab>(initialTab);
-  const [topAuthors, setTopAuthors] = useState<SteemProfile[]>([]);
-  const [authorTitles, setAuthorTitles] = useState<Map<string, string>>(new Map());
+  const observer = currentUser?.username;
+  const { data: profile } = useOwnerProfile();
+  const { data: followCount } = useOwnerFollowCount();
+  const tags = useBlogTags(8);
 
-  const changeTab = (newTab: FeedTab) => {
-    setTab(newTab);
-    setSearchParams(newTab === "trending" ? {} : { tab: newTab }, { replace: true });
+  const [posts, setPosts] = useState<Post[]>([]);
+  const [cursor, setCursor] = useState<BlogCursor | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState(false);
+  // Bumped on every reset so stale responses from a previous tab/user are ignored
+  const generation = useRef(0);
+
+  const changeTab = (next: BlogSort) => {
+    setSearchParams(next === "blog" ? {} : { tab: next }, { replace: true });
   };
 
   useEffect(() => {
-    fetchPinnedPosts().then(async (pinned) => {
-      const countMap = new Map<string, number>();
-      const titleMap = new Map<string, string>();
-      pinned.forEach((p) => {
-        countMap.set(p.author.username, (countMap.get(p.author.username) || 0) + 1);
-        if (p.author.communityTitle && !titleMap.has(p.author.username)) {
-          titleMap.set(p.author.username, p.author.communityTitle);
-        }
-      });
-      const sorted = [...countMap.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5);
-      const usernames = sorted.map(([u]) => u);
-      if (usernames.length > 0) {
-        const profiles = await fetchAccounts(usernames);
-        const profileMap = new Map(profiles.map((p) => [p.account, p]));
-        setTopAuthors(usernames.map((u) => profileMap.get(u)!).filter(Boolean));
-        setAuthorTitles(titleMap);
-      }
-    }).catch(() => {});
-  }, []);
-
-  useEffect(() => {
+    const gen = ++generation.current;
     setLoading(true);
-    if (tab === "featured") {
-      fetchPinnedPosts(currentUser?.username)
-        .then((p) => { setPosts(p); setLoading(false); })
-        .catch(() => { setPosts([]); setLoading(false); });
-    } else {
-      const sortMap: Record<string, string> = { trending: "trending", hot: "hot", latest: "created" };
-      fetchRankedPosts(sortMap[tab] as any, 20, currentUser?.username)
-        .then((p) => { setPosts(p); setLoading(false); })
-        .catch(() => { setPosts([]); setLoading(false); });
-    }
-  }, [tab, currentUser?.username]);
+    setError(false);
+    setPosts([]);
+    setCursor(null);
+    fetchBlogPage(tab, PAGE_SIZE, observer)
+      .then(({ posts: p, next }) => {
+        if (gen !== generation.current) return;
+        setPosts(p);
+        setCursor(next);
+      })
+      .catch(() => { if (gen === generation.current) setError(true); })
+      .finally(() => { if (gen === generation.current) setLoading(false); });
+  }, [tab, observer]);
 
-  const { visibleItems, loadingMore, hasMore, sentinelRef } = useInfiniteScroll({ items: posts, pageSize: 6 });
+  const loadMore = useCallback(() => {
+    if (!cursor || loadingMore) return;
+    const gen = generation.current;
+    setLoadingMore(true);
+    fetchBlogPage(tab, PAGE_SIZE, observer, cursor)
+      .then(({ posts: p, next }) => {
+        if (gen !== generation.current) return;
+        setPosts((prev) => {
+          const seen = new Set(prev.map((x) => x.id));
+          return [...prev, ...p.filter((x) => !seen.has(x.id))];
+        });
+        setCursor(next);
+      })
+      .catch(() => { if (gen === generation.current) setCursor(null); })
+      .finally(() => setLoadingMore(false));
+  }, [cursor, loadingMore, tab, observer]);
 
-  /* ── Right Sidebar ─────────────────────────────────────────────── */
+  // Infinite scroll: load the next page when the sentinel nears the viewport
+  const observerRef = useRef<IntersectionObserver | null>(null);
+  const sentinelRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      observerRef.current?.disconnect();
+      if (!node) return;
+      observerRef.current = new IntersectionObserver(
+        (entries) => { if (entries[0].isIntersecting) loadMore(); },
+        { rootMargin: "400px" },
+      );
+      observerRef.current.observe(node);
+    },
+    [loadMore],
+  );
+
+  const displayName = profile?.name || siteConfig.name;
+
+  /* ── Right sidebar ─────────────────────────────────────────────── */
   const sidebar = (
     <>
-      {/* Top contributors */}
-      {topAuthors.length > 0 && (
+      <div className="rounded-lg bg-card border border-border p-4 space-y-3">
+        <div className="flex items-center gap-3">
+          <img
+            src={getAvatarUrl(siteConfig.ownerAccount)}
+            alt=""
+            className="h-12 w-12 rounded-full object-cover border border-border"
+          />
+          <div className="min-w-0">
+            <p className="text-sm font-semibold text-foreground truncate">{displayName}</p>
+            <p className="text-xs text-muted-foreground font-mono truncate">@{siteConfig.ownerAccount}</p>
+          </div>
+        </div>
+        {profile?.about && <p className="text-sm text-muted-foreground">{profile.about}</p>}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {followCount && (
+            <span className="flex items-center gap-1">
+              <Users className="h-3.5 w-3.5" /> {followCount.follower_count.toLocaleString()} followers
+            </span>
+          )}
+          {profile?.location && (
+            <span className="flex items-center gap-1"><MapPin className="h-3.5 w-3.5" /> {profile.location}</span>
+          )}
+        </div>
+        <Link to="/about" className="flex items-center gap-1 text-xs text-primary hover:underline">
+          More about me <ChevronRight className="h-3 w-3" />
+        </Link>
+      </div>
+
+      {tags.length > 0 && (
         <div className="rounded-lg bg-card border border-border p-4 space-y-3">
           <h3 className="text-xs font-semibold uppercase tracking-widest text-muted-foreground flex items-center gap-2">
-            <Users className="h-3.5 w-3.5 text-primary" /> Top Contributors
+            <Hash className="h-3.5 w-3.5 text-primary" /> I write about
           </h3>
-          <div className="space-y-2">
-            {topAuthors.map((profile) => (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map(({ tag }) => (
               <Link
-                key={profile.account}
-                to={`/user/${profile.account}`}
-                className="flex items-center gap-3 py-1.5 px-2 -mx-2 rounded-md hover:bg-muted/60 transition-colors group"
+                key={tag}
+                to={`/tag/${tag}`}
+                className="text-xs font-mono px-2 py-1 rounded-md bg-muted text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
               >
-                <img
-                  src={getAvatarUrl(profile.account)}
-                  alt=""
-                  className="h-8 w-8 rounded-full object-cover border border-border group-hover:border-primary/40 transition-colors shrink-0"
-                />
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-foreground truncate">{profile.name || profile.account}</p>
-                  <p className="text-xs text-muted-foreground font-mono truncate">
-                    {authorTitles.get(profile.account) || `@${profile.account}`}
-                  </p>
-                </div>
+                #{tag}
               </Link>
             ))}
           </div>
-          <Link
-            to="/community"
-            className="flex items-center gap-1 text-xs text-primary hover:underline mt-1"
-          >
-            View all members <ChevronRight className="h-3 w-3" />
-          </Link>
         </div>
       )}
-
     </>
   );
 
   return (
     <Layout sidebar={sidebar}>
+      {/* Hero */}
+      <section className="relative -mx-3 sm:mx-0 mb-5 overflow-hidden sm:rounded-xl border-b sm:border border-border bg-card">
+        {profile?.coverImage ? (
+          <img src={profile.coverImage} alt="" className="h-28 sm:h-36 w-full object-cover" />
+        ) : (
+          <div className="h-28 sm:h-36 w-full bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
+        )}
+        <div className="px-4 pb-4 flex items-end gap-3">
+          {/* Only the avatar overlaps the cover; the name sits below it */}
+          <img
+            src={getAvatarUrl(siteConfig.ownerAccount)}
+            alt={displayName}
+            className="-mt-8 sm:-mt-10 h-16 w-16 sm:h-20 sm:w-20 rounded-full object-cover border-4 border-card bg-muted shrink-0"
+          />
+          <div className="min-w-0 pt-2">
+            <h1 className="font-heading text-xl sm:text-2xl font-bold text-foreground leading-tight truncate">{displayName}</h1>
+            <p className="text-xs text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              <span className="font-mono">@{siteConfig.ownerAccount}</span>
+              {profile?.website && (
+                <a
+                  href={profile.website.startsWith("http") ? profile.website : `https://${profile.website}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 hover:text-primary transition-colors"
+                >
+                  <Globe className="h-3 w-3" /> {profile.website.replace(/^https?:\/\//, "").replace(/\/$/, "")}
+                </a>
+              )}
+            </p>
+          </div>
+        </div>
+        {profile?.about && <p className="px-4 pb-4 -mt-2 text-sm text-muted-foreground xl:hidden">{profile.about}</p>}
+      </section>
+
       {/* Feed header */}
       <div className="flex items-center justify-between mb-4">
-        <h1 className="text-lg font-heading font-bold text-foreground">Developer Feed</h1>
+        <h2 className="text-lg font-heading font-bold text-foreground">
+          {tab === "blog" ? "Latest on the blog" : "Posts I wrote"}
+        </h2>
         <div className="flex items-center gap-0.5 bg-muted/60 rounded-lg p-0.5">
-          {tabs.map(({ key, label, icon: Icon }) => (
+          {tabs.map(({ key, label, icon: Icon, hint }) => (
             <button
               key={key}
               onClick={() => changeTab(key)}
+              title={hint}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                tab === key
-                  ? 'bg-card text-foreground shadow-soft'
-                  : 'text-muted-foreground hover:text-foreground'
+                tab === key ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"
               }`}
             >
               <Icon className="h-3 w-3" />
-              <span className="hidden sm:inline">{label}</span>
+              {label}
             </button>
           ))}
         </div>
@@ -148,13 +207,13 @@ export default function HomePage() {
         </div>
       ) : (
         <div className="space-y-0 sm:space-y-3">
-          {visibleItems.map((post, i) => (
+          {posts.map((post, i) => (
             <ArticleCard
               key={post.id}
               post={post}
-              variant={i === 0 && tab === 'featured' ? 'featured' : 'default'}
-              index={i}
-              fromLabel={tab.charAt(0).toUpperCase() + tab.slice(1)}
+              variant={i === 0 ? "featured" : "default"}
+              index={i % PAGE_SIZE}
+              fromLabel={tab === "blog" ? "Blog" : "My Posts"}
             />
           ))}
 
@@ -164,12 +223,17 @@ export default function HomePage() {
               <ArticleCardSkeleton />
             </div>
           )}
-          {hasMore && <div ref={sentinelRef} className="h-2" />}
+          {cursor && !loadingMore && <div ref={sentinelRef} className="h-2" />}
 
-          {!loading && visibleItems.length === 0 && (
+          {error && (
+            <div className="text-center py-16 text-muted-foreground">
+              <p className="text-sm">Couldn't reach the Steem blockchain. Try again in a moment.</p>
+            </div>
+          )}
+          {!error && posts.length === 0 && (
             <div className="text-center py-16 text-muted-foreground">
               <Hash className="h-10 w-10 mx-auto mb-3 opacity-20" />
-              <p className="text-sm">No posts found. Check back soon!</p>
+              <p className="text-sm">Nothing here yet. Check back soon!</p>
             </div>
           )}
         </div>

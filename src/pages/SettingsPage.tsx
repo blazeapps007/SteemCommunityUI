@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { useAppStore } from '@/store/useAppStore';
 import { fetchAccounts } from '@/services/steem.accounts';
-import { communityConfig } from '@/config/community';
+import { siteConfig } from '@/config/site';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Settings, Globe, User, Image, FileText, Link, Server, Plus, X, Save } from 'lucide-react';
@@ -21,7 +21,7 @@ export default function SettingsPage() {
   const [loading, setLoading] = useState(true);
 
   // RPC node management
-  const [rpcNodes, setRpcNodes] = useState<string[]>([...communityConfig.rpcNodes]);
+  const [rpcNodes, setRpcNodes] = useState<string[]>([...siteConfig.rpcNodes]);
   const [customNode, setCustomNode] = useState('');
 
   useEffect(() => {
@@ -205,7 +205,7 @@ export default function SettingsPage() {
           </h2>
           <div className="rounded-lg bg-muted p-4">
             <p className="text-sm font-mono text-foreground">
-              "Login to SteemDev [timestamp]"
+              "Login to {siteConfig.name} [timestamp]"
             </p>
             <p className="text-xs text-muted-foreground mt-2">
               This message is signed each time you log in to verify your identity.

@@ -1,8 +1,8 @@
-import { communityConfig } from '@/config/community';
+import { siteConfig } from '@/config/site';
 
 async function tryNode<T>(node: string, method: string, params: Record<string, unknown> | unknown[]): Promise<T> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), communityConfig.rpcTimeout);
+  const timer = setTimeout(() => controller.abort(), siteConfig.rpcTimeout);
 
   try {
     const res = await fetch(node, {
@@ -35,7 +35,7 @@ export async function steemRpc<T = unknown>(
   params: Record<string, unknown> | unknown[],
 ): Promise<T> {
   // Race all nodes; first to resolve wins
-  const nodes = communityConfig.rpcNodes;
+  const nodes = siteConfig.rpcNodes;
   return new Promise<T>((resolve, reject) => {
     let failCount = 0;
     for (const node of nodes) {

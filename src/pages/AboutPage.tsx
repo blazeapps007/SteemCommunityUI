@@ -1,0 +1,250 @@
+import { useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Layout } from '@/components/Layout';
+import { ArticleCard } from '@/components/ArticleCard';
+import { FollowListDialog } from '@/components/FollowListDialog';
+import { siteConfig } from '@/config/site';
+import { getAvatarUrl } from '@/services/avatar';
+import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunities } from '@/hooks/useOwner';
+import { topTags } from '@/services/steem.posts';
+import {
+  Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
+} from 'lucide-react';
+
+const ROLE_STYLE: Record<string, string> = {
+  owner: 'bg-primary/15 text-primary border-primary/30',
+  admin: 'bg-primary/15 text-primary border-primary/30',
+  mod: 'bg-secondary/15 text-secondary border-secondary/30',
+};
+
+export default function AboutPage() {
+  const owner = siteConfig.ownerAccount;
+  const { data: profile, isLoading, isError } = useOwnerProfile();
+  const { data: followCount } = useOwnerFollowCount();
+  const { data: archive } = useBlogArchive();
+  const { data: communities } = useCommunities(owner);
+  const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
+
+  const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
+  const tags = useMemo(() => topTags(archive ?? [], 16), [archive]);
+  const recent = ownPosts.slice(0, 3);
+  const leading = (communities ?? []).filter((c) => ['owner', 'admin', 'mod'].includes(c.role));
+  const others = (communities ?? []).filter((c) => !['owner', 'admin', 'mod'].includes(c.role));
+
+  if (isLoading) {
+    return (
+      <Layout>
+        <div className="animate-pulse space-y-6 py-4">
+          <div className="h-40 rounded-xl bg-muted" />
+          <div className="h-6 w-48 bg-muted rounded" />
+          <div className="h-4 w-72 bg-muted rounded" />
+        </div>
+      </Layout>
+    );
+  }
+
+  if (isError || !profile) {
+    return (
+      <Layout>
+        <div className="py-16 text-center text-muted-foreground">
+          Couldn't load @{owner}'s profile from the Steem blockchain.
+        </div>
+      </Layout>
+    );
+  }
+
+  const website = profile.website
+    ? (profile.website.startsWith('http') ? profile.website : `https://${profile.website}`)
+    : '';
+  const joined = new Date(profile.created + 'Z').toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+
+  return (
+    <Layout>
+      <div className="space-y-8">
+        {/* Header */}
+        <section className="-mx-3 sm:mx-0 overflow-hidden sm:rounded-xl border-b sm:border border-border bg-card shadow-soft">
+          {profile.coverImage ? (
+            <img src={profile.coverImage} alt="" className="h-40 sm:h-52 w-full object-cover" />
+          ) : (
+            <div className="h-40 sm:h-52 w-full bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
+          )}
+          <div className="px-5 sm:px-8 pb-6 -mt-12 space-y-4">
+            <img
+              src={getAvatarUrl(owner)}
+              alt={profile.name}
+              className="h-24 w-24 rounded-full object-cover border-4 border-card bg-muted shadow-soft"
+            />
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-widest text-primary flex items-center gap-1.5">
+                <UserRound className="h-3.5 w-3.5" /> About me
+              </p>
+              <h1 className="font-heading text-3xl font-bold text-foreground mt-1">{profile.name}</h1>
+              <p className="text-muted-foreground font-mono text-sm">@{owner}</p>
+            </div>
+
+            {profile.about && (
+              <p className="text-foreground/85 text-base leading-relaxed whitespace-pre-line max-w-2xl">{profile.about}</p>
+            )}
+
+            <div className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground">
+              {profile.location && (
+                <span className="flex items-center gap-1.5"><MapPin className="h-4 w-4" /> {profile.location}</span>
+              )}
+              {website && (
+                <a href={website} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1.5 hover:text-primary transition-colors">
+                  <Globe className="h-4 w-4" /> {website.replace(/^https?:\/\//, '').replace(/\/$/, '')}
+                </a>
+              )}
+              <span className="flex items-center gap-1.5">
+                <Calendar className="h-4 w-4" /> On Steem since {joined} ({profile.accountAge})
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-2">
+              <Stat icon={Zap} label="Reputation" value={profile.reputation} />
+              <Stat
+                icon={Users}
+                label="Followers"
+                value={followCount?.follower_count}
+                onClick={() => setFollowDialog('followers')}
+              />
+              <Stat
+                icon={Users}
+                label="Following"
+                value={followCount?.following_count}
+                onClick={() => setFollowDialog('following')}
+              />
+              <Stat icon={FileText} label="Posts & comments" value={profile.postCount} />
+            </div>
+
+            <a
+              href={`https://steemit.com/@${owner}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
+            >
+              Follow me on Steem <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
+        </section>
+
+        <FollowListDialog
+          open={followDialog !== null}
+          onOpenChange={(open) => !open && setFollowDialog(null)}
+          username={owner}
+          type={followDialog || 'followers'}
+        />
+
+        {/* Topics */}
+        {tags.length > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
+              <Hash className="h-5 w-5 text-primary" /> What I write about
+            </h2>
+            <div className="flex flex-wrap gap-2">
+              {tags.map(({ tag, count }) => (
+                <Link
+                  key={tag}
+                  to={`/tag/${tag}`}
+                  className="inline-flex items-center gap-1.5 text-sm font-mono px-3 py-1.5 rounded-lg border border-border bg-card text-foreground hover:border-primary/50 hover:text-primary transition-colors"
+                >
+                  #{tag}
+                  <span className="text-xs text-muted-foreground">{count}</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {/* Communities */}
+        {(communities?.length ?? 0) > 0 && (
+          <section className="space-y-3">
+            <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
+              <Shield className="h-5 w-5 text-primary" /> Communities
+            </h2>
+            {leading.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {leading.map((c) => (
+                  <CommunityCard key={c.id} id={c.id} title={c.title} role={c.role} roleTitle={c.roleTitle} />
+                ))}
+              </div>
+            )}
+            {others.length > 0 && (
+              <div className="flex flex-wrap gap-2">
+                {others.map((c) => (
+                  <a
+                    key={c.id}
+                    href={`https://steemit.com/trending/${c.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-sm px-3 py-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
+                    title={c.roleTitle || undefined}
+                  >
+                    {c.title}
+                  </a>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Recent writing */}
+        {recent.length > 0 && (
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="font-heading text-xl font-bold text-foreground flex items-center gap-2">
+                <FileText className="h-5 w-5 text-primary" /> Recent writing
+              </h2>
+              <Link to="/?tab=posts" className="flex items-center gap-1 text-sm text-primary hover:underline">
+                All posts <ChevronRight className="h-4 w-4" />
+              </Link>
+            </div>
+            <div className="space-y-0 sm:space-y-3">
+              {recent.map((post, i) => (
+                <ArticleCard key={post.id} post={post} index={i} fromLabel="About" />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </Layout>
+  );
+}
+
+function Stat({
+  icon: Icon, label, value, onClick,
+}: { icon: React.ElementType; label: string; value?: number; onClick?: () => void }) {
+  const Wrapper = onClick ? 'button' : 'div';
+  return (
+    <Wrapper
+      onClick={onClick}
+      className={`rounded-lg bg-muted/50 px-3 py-2.5 text-left ${onClick ? 'hover:bg-muted transition-colors cursor-pointer' : ''}`}
+    >
+      <p className="font-heading text-lg font-bold text-foreground flex items-center gap-1.5">
+        <Icon className="h-4 w-4 text-secondary" />
+        {value === undefined ? '—' : value.toLocaleString()}
+      </p>
+      <p className="text-xs text-muted-foreground">{label}</p>
+    </Wrapper>
+  );
+}
+
+function CommunityCard({ id, title, role, roleTitle }: { id: string; title: string; role: string; roleTitle: string }) {
+  return (
+    <a
+      href={`https://steemit.com/trending/${id}`}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition-colors"
+    >
+      <img src={getAvatarUrl(id)} alt="" className="h-10 w-10 rounded-lg object-cover bg-muted shrink-0" loading="lazy" />
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-semibold text-foreground truncate">{title}</p>
+        <p className="text-xs text-muted-foreground truncate">{roleTitle || id}</p>
+      </div>
+      <span className={`shrink-0 text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded-full border ${ROLE_STYLE[role] ?? 'bg-muted text-muted-foreground border-border'}`}>
+        {role}
+      </span>
+    </a>
+  );
+}

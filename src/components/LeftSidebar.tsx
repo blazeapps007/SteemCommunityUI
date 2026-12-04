@@ -1,46 +1,13 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Home, Users, MessageSquare, BarChart3, Hash } from 'lucide-react';
-import { useSyncExternalStore } from 'react';
+import { Home, UserRound, PenSquare, Hash } from 'lucide-react';
+import { siteConfig, isOwner } from '@/config/site';
+import { useAppStore } from '@/store/useAppStore';
+import { useBlogTags } from '@/hooks/useOwner';
 
-const communityNav = [
-  { to: '/community', label: 'Community', icon: Users },
-  { to: '/forums', label: 'Forums', icon: MessageSquare },
-  { to: '/polls', label: 'Polls', icon: BarChart3 },
+const blogNav = [
+  { to: '/', label: 'Blog', icon: Home },
+  { to: '/about', label: 'About Me', icon: UserRound },
 ];
-
-
-const FALLBACK_TAGS = [
-  'dapp', 'steem', 'development', 'blockchain', 'steemdev',
-  'programming', 'ai', 'mobile', 'coding', 'webdev',
-];
-
-// ── Module-level singleton: fetch once, never re-fetch ──────────────────────
-let cachedTags: string[] = FALLBACK_TAGS;
-let listeners: (() => void)[] = [];
-let fetched = false;
-
-function subscribe(cb: () => void) {
-  listeners.push(cb);
-  return () => { listeners = listeners.filter(l => l !== cb); };
-}
-function getSnapshot() { return cachedTags; }
-
-function initTagFetch() {
-  if (fetched) return;
-  fetched = true;
-  fetch('/api/tags')
-    .then(r => r.ok ? r.json() : null)
-    .then((data: string[] | null) => {
-      if (data && data.length > 0) {
-        cachedTags = data.slice(0, 10);
-        listeners.forEach(l => l());
-      }
-    })
-    .catch(() => {});
-}
-
-initTagFetch();
-// ────────────────────────────────────────────────────────────────────────────
 
 interface LeftSidebarProps {
   className?: string;
@@ -48,52 +15,59 @@ interface LeftSidebarProps {
 
 export function LeftSidebar({ className = '' }: LeftSidebarProps) {
   const location = useLocation();
-  const tags = useSyncExternalStore(subscribe, getSnapshot);
+  const { currentUser } = useAppStore();
+  const tags = useBlogTags(10);
 
   const isActive = (to: string) => {
-    if (to === '/') return location.pathname === '/' && !location.search;
+    if (to === '/') return location.pathname === '/';
     return location.pathname === to || location.pathname.startsWith(to + '/');
   };
 
   return (
     <aside className={`flex flex-col h-full overflow-y-auto ${className}`}>
       <nav className="flex-1 space-y-0.5 px-2 py-3">
-        {/* Home */}
-        <SidebarSection label="Feed">
-          <SidebarLink to="/" label="Home" icon={Home} active={location.pathname === '/' && !location.search} />
-        </SidebarSection>
-
-        {/* Community */}
-        <SidebarSection label="Community">
-          {communityNav.map(item => (
+        <SidebarSection label={siteConfig.name}>
+          {blogNav.map(item => (
             <SidebarLink key={item.to} to={item.to} label={item.label} icon={item.icon} active={isActive(item.to)} />
           ))}
+          {isOwner(currentUser?.username) && (
+            <SidebarLink to="/write" label="Write" icon={PenSquare} active={isActive('/write')} />
+          )}
         </SidebarSection>
 
-        {/* Tags */}
-        <SidebarSection label="Explore Tags">
-          {tags.map(tag => (
-            <Link
-              key={tag}
-              to={`/tag/${tag}`}
-              className={`flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
-                location.pathname === `/tag/${tag}`
-                  ? 'text-primary bg-primary/10 font-medium'
-                  : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
-              }`}
-            >
-              <Hash className="h-3.5 w-3.5 shrink-0" />
-              <span className="font-mono">{tag}</span>
-            </Link>
-          ))}
-        </SidebarSection>
+        {tags.length > 0 && (
+          <SidebarSection label="Topics">
+            {tags.map(({ tag, count }) => (
+              <Link
+                key={tag}
+                to={`/tag/${tag}`}
+                className={`flex items-center gap-2.5 px-3 py-1.5 rounded-md text-sm transition-colors ${
+                  location.pathname === `/tag/${tag}`
+                    ? 'text-primary bg-primary/10 font-medium'
+                    : 'text-muted-foreground hover:text-foreground hover:bg-muted/70'
+                }`}
+              >
+                <Hash className="h-3.5 w-3.5 shrink-0" />
+                <span className="font-mono truncate flex-1">{tag}</span>
+                <span className="text-[10px] font-mono text-muted-foreground/70">{count}</span>
+              </Link>
+            ))}
+          </SidebarSection>
+        )}
       </nav>
 
-      {/* Footer */}
       <div className="px-4 py-4 border-t border-border">
         <p className="text-[10px] text-muted-foreground font-mono leading-relaxed">
-          © 2025 SteemDev<br />
-          Powered by Steem blockchain
+          © {new Date().getFullYear()} {siteConfig.name}<br />
+          <a
+            href={`https://steemit.com/@${siteConfig.ownerAccount}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="hover:text-primary transition-colors"
+          >
+            @{siteConfig.ownerAccount}
+          </a>{' '}
+          on the Steem blockchain
         </p>
       </div>
     </aside>
@@ -111,7 +85,7 @@ function SidebarSection({ label, children }: { label: string; children: React.Re
   );
 }
 
-function SidebarLink({ to, label, icon: Icon, active }: { to: string; label: string; icon: any; active: boolean }) {
+function SidebarLink({ to, label, icon: Icon, active }: { to: string; label: string; icon: React.ElementType; active: boolean }) {
   return (
     <Link
       to={to}

@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
@@ -14,15 +14,7 @@ import TagPage from "./pages/TagPage.tsx";
 import ProfilePage from "./pages/ProfilePage.tsx";
 import NotificationsPage from "./pages/NotificationsPage.tsx";
 import SavedPage from "./pages/SavedPage.tsx";
-import WalletPage from "./pages/WalletPage.tsx";
-import CommunityPage from "./pages/CommunityPage.tsx";
-import MembersPage from "./pages/MembersPage.tsx";
-import ForumsPage from "./pages/ForumsPage.tsx";
-import ForumThreadPage from "./pages/ForumThreadPage.tsx";
-import CreateForumPage from "./pages/CreateForumPage.tsx";
-import PollsPage from "./pages/PollsPage.tsx";
-import PollDetailPage from "./pages/PollDetailPage.tsx";
-import CreatePollPage from "./pages/CreatePollPage.tsx";
+import AboutPage from "./pages/AboutPage.tsx";
 import { Navbar } from "./components/Navbar.tsx";
 import NotFound from "./pages/NotFound.tsx";
 
@@ -43,20 +35,13 @@ const App = () => (
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/post/:id/*" element={<ArticlePage />} />
             <Route path="/write" element={<WritePage />} />
-            
             <Route path="/tag/:tag" element={<TagPage />} />
             <Route path="/user/:username" element={<ProfilePage />} />
             <Route path="/notifications" element={<NotificationsPage />} />
             <Route path="/saved" element={<SavedPage />} />
-            <Route path="/wallet" element={<WalletPage />} />
-            <Route path="/community" element={<CommunityPage />} />
-            <Route path="/community/members" element={<MembersPage />} />
-            <Route path="/forums" element={<ForumsPage />} />
-            <Route path="/forums/new" element={<CreateForumPage />} />
-            <Route path="/forums/:id" element={<ForumThreadPage />} />
-            <Route path="/polls" element={<PollsPage />} />
-            <Route path="/polls/new" element={<CreatePollPage />} />
-            <Route path="/polls/:id" element={<PollDetailPage />} />
+            <Route path="/about" element={<AboutPage />} />
+            {/* Old community-site URLs */}
+            <Route path="/community/*" element={<Navigate to="/about" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
           </div>

@@ -1,10 +1,12 @@
 import { Link } from 'react-router-dom';
-import { Search, Bell, PenSquare, Moon, Sun, LogIn, LogOut, Settings, Bookmark, Wallet } from 'lucide-react';
+import { Search, Bell, PenSquare, Moon, Sun, LogIn, LogOut, Settings, Bookmark } from 'lucide-react';
 import { AppLogo } from '@/components/AppLogo';
 import { useAppStore } from '@/store/useAppStore';
 import { useTheme } from 'next-themes';
 import { useState } from 'react';
-import { MemberSearch } from '@/components/MemberSearch';
+import { BlogSearch } from '@/components/BlogSearch';
+import { SiteName } from '@/components/SiteName';
+import { isOwner } from '@/config/site';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -27,15 +29,12 @@ export function Navbar() {
         {/* Logo */}
         <Link to="/" className="flex items-center gap-2 group select-none shrink-0">
           <AppLogo className="h-7 w-7" />
-          <span className="font-heading text-base font-bold hidden sm:block">
-            <span className="text-primary">Steem</span>
-            <span className="text-foreground">Dev</span>
-          </span>
+          <SiteName className="text-base hidden sm:block" />
         </Link>
 
-        {/* Center: Member search — desktop */}
+        {/* Center: Blog search — desktop */}
         <div className="hidden sm:block flex-1 max-w-xl mx-auto">
-          <MemberSearch />
+          <BlogSearch />
         </div>
 
         {/* Right: Actions */}
@@ -43,7 +42,7 @@ export function Navbar() {
           {/* Mobile: search icon toggles inline search */}
           {mobileSearchOpen ? (
             <div className="sm:hidden flex-1 mr-1">
-              <MemberSearch autoFocus onClose={() => setMobileSearchOpen(false)} />
+              <BlogSearch autoFocus onClose={() => setMobileSearchOpen(false)} />
             </div>
           ) : (
             <button
@@ -66,13 +65,15 @@ export function Navbar() {
 
           {currentUser ? (
             <>
-              <Link
-                to="/write"
-                className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
-              >
-                <PenSquare className="h-3.5 w-3.5" />
-                Write
-              </Link>
+              {isOwner(currentUser.username) && (
+                <Link
+                  to="/write"
+                  className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-md bg-primary text-primary-foreground text-xs font-semibold hover:bg-primary/90 transition-colors"
+                >
+                  <PenSquare className="h-3.5 w-3.5" />
+                  Write
+                </Link>
+              )}
 
               <Link
                 to="/notifications"
@@ -109,11 +110,6 @@ export function Navbar() {
                   <DropdownMenuItem asChild>
                     <Link to="/saved" className="cursor-pointer">
                       <Bookmark className="h-4 w-4 mr-2" /> Saved
-                    </Link>
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <Link to="/wallet" className="cursor-pointer">
-                      <Wallet className="h-4 w-4 mr-2" /> Wallet
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>

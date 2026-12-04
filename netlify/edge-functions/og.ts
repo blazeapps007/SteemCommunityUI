@@ -3,17 +3,18 @@ import type { Config, Context } from "https://edge.netlify.com";
 const BOT_AGENTS =
   /twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|telegram|linkedinbot|discordbot|slackbot|applebot|googlebot|bingbot|pinterest|embedly|rogerbot|quora|outbrain|W3C_Validator|ia_archiver|semrushbot|ahrefsbot/i;
 
-const RPC_NODES = [
-  "https://rpc-node1.example.com",
-  "https://rpc-node2.example.com",
-];
+const RPC_NODES = (Deno.env.get("VITE_STEEM_RPC_NODES") || "https://api.steemit.com")
+  .split(",")
+  .map((n) => n.trim())
+  .filter(Boolean);
 
-const SITE_NAME = "SteemDev";
-const SITE_URL = Deno.env.get("SITE_URL") || "https://your-site.example.com";
-const COMMUNITY_ID = Deno.env.get("COMMUNITY_ID") || "hive-xxxxx";
-// Use DiceBear logo for OG images (SVG not supported by some crawlers)
-const LOGO_IMAGE = Deno.env.get("VITE_COMMUNITY_LOGO") || "https://api.dicebear.com/9.x/bottts-neutral/svg?seed=xxxxx";
-const FALLBACK_IMAGE = LOGO_IMAGE;
+const SITE_NAME = Deno.env.get("VITE_SITE_NAME") || "Blaze Blogs";
+// Falls back to the request origin when unset (see `siteUrl` in the handler)
+const SITE_URL = (Deno.env.get("VITE_SITE_URL") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
+const OWNER = (Deno.env.get("VITE_OWNER_ACCOUNT") || "blaze.apps").toLowerCase();
+const SITE_DESCRIPTION = `The personal blog of @${OWNER} on the Steem blockchain.`;
+// Site logo, served from public/ — made absolute per request in the handler
+const LOGO_PATH = "/logo.png";
 
 function escapeHtml(str: string): string {
   return str
@@ -69,10 +70,6 @@ async function fetchAccount(username: string) {
   return result?.[0] || null;
 }
 
-async function fetchCommunity() {
-  const result = await rpcRace<any>("bridge.get_community", { name: COMMUNITY_ID });
-  return result?.title ? result : null;
-}
 
 function parseProfile(raw: any) {
   let profile: Record<string, string> = {};
@@ -91,7 +88,7 @@ function parseProfile(raw: any) {
   const rawImage = profile.profile_image || "";
   const profileImage = rawImage
     ? toHttps(rawImage)
-    : `https://api.dicebear.com/9.x/bottts-neutral/svg?seed=xxxxx`;
+    : `https://steemitimages.com/u/${raw.name}/avatar`;
 
   return {
     name: profile.name || raw.name,
@@ -141,22 +138,24 @@ export default async function handler(req: Request, context: Context) {
   if (!isBot) return context.next();
 
   const { pathname } = url;
+  const siteUrl = SITE_URL || url.origin;
+  const logoImage = `${siteUrl}${LOGO_PATH}`;
 
   // ── /post/author/permlink ──────────────────────────────────────
   const postMatch = pathname.match(/^\/post\/([^/]+)\/(.+)$/);
   if (postMatch) {
     const [, author, permlink] = postMatch;
-    const postUrl = `${SITE_URL}/post/${author}/${permlink}`;
+    const postUrl = `${siteUrl}/post/${author}/${permlink}`;
     const post = await fetchPost(author, permlink);
 
     if (!post) {
       return new Response(
-        buildHtml({ title: SITE_NAME, description: "SteemDev — A developer community on Steem blockchain.", image: FALLBACK_IMAGE, url: postUrl }),
+        buildHtml({ title: SITE_NAME, description: SITE_DESCRIPTION, image: logoImage, url: postUrl }),
         { headers: { "Content-Type": "text/html;charset=utf-8" } }
       );
     }
 
-    let image = FALLBACK_IMAGE;
+    let image = logoImage;
     try {
       const meta = JSON.parse(post.json_metadata || "{}");
       if (meta.image?.[0]) image = toHttps(meta.image[0]);
@@ -179,21 +178,21 @@ export default async function handler(req: Request, context: Context) {
   const userMatch = pathname.match(/^\/user\/([^/]+)\/?$/);
   if (userMatch) {
     const [, username] = userMatch;
-    const profileUrl = `${SITE_URL}/user/${username}`;
+    const profileUrl = `${siteUrl}/user/${username}`;
     const raw = await fetchAccount(username);
 
     if (!raw) {
       return new Response(
-        buildHtml({ title: SITE_NAME, description: "SteemDev — A developer community on Steem blockchain.", image: FALLBACK_IMAGE, url: profileUrl }),
+        buildHtml({ title: SITE_NAME, description: SITE_DESCRIPTION, image: logoImage, url: profileUrl }),
         { headers: { "Content-Type": "text/html;charset=utf-8" } }
       );
     }
 
     const profile = parseProfile(raw);
-    const image = profile.profileImage || profile.coverImage || FALLBACK_IMAGE;
+    const image = profile.profileImage || profile.coverImage || logoImage;
     const description = profile.about
       ? profile.about.slice(0, 200)
-      : `View @${username}'s profile on SteemDev.`;
+      : `View @${username}'s profile on ${SITE_NAME}.`;
 
     return new Response(
       buildHtml({
@@ -208,27 +207,20 @@ export default async function handler(req: Request, context: Context) {
     );
   }
 
-  // ── / and /community ───────────────────────────────────────────
-  if (pathname === "/" || pathname === "/community" || pathname === "/community/") {
-    const communityUrl = pathname === "/" ? SITE_URL : `${SITE_URL}/community`;
-    const community = await fetchCommunity();
-
-    if (!community) {
-      return new Response(
-        buildHtml({ title: SITE_NAME, description: "SteemDev — A developer community on Steem blockchain.", image: LOGO_IMAGE, url: communityUrl }),
-        { headers: { "Content-Type": "text/html;charset=utf-8" } }
-      );
-    }
-
-    const memberCount = (community.subscribers || 0).toLocaleString("en-US");
-    const description = `${community.about || community.description || ""} · ${memberCount} members`.trim().slice(0, 200);
+  // ── / (the site, with its logo) and /about (the owner's profile) ──
+  if (pathname === "/" || pathname === "/about" || pathname === "/about/") {
+    const isHome = pathname === "/";
+    const pageUrl = isHome ? siteUrl : `${siteUrl}/about`;
+    const raw = await fetchAccount(OWNER);
+    const profile = raw ? parseProfile(raw) : null;
 
     return new Response(
       buildHtml({
-        title: `${community.title} — ${SITE_NAME}`,
-        description,
-        image: LOGO_IMAGE,
-        url: communityUrl,
+        title: !isHome && profile ? `${profile.name} (@${OWNER})` : SITE_NAME,
+        description: (profile?.about || SITE_DESCRIPTION).slice(0, 200),
+        image: isHome ? logoImage : profile?.profileImage || logoImage,
+        url: pageUrl,
+        twitterCreator: OWNER,
         twitterCard: "summary",
       }),
       { headers: { "Content-Type": "text/html;charset=utf-8" } }
@@ -239,5 +231,5 @@ export default async function handler(req: Request, context: Context) {
 }
 
 export const config: Config = {
-  path: ["/post/*", "/user/*", "/community", "/community/"],
+  path: ["/", "/about", "/post/*", "/user/*"],
 };

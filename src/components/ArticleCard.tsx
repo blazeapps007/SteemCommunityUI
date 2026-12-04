@@ -1,9 +1,10 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, MessageCircle, Bookmark, BookmarkCheck, BarChart3, MessageSquareText } from 'lucide-react';
+import { Clock, MessageCircle, Bookmark, BookmarkCheck, BarChart3, MessageSquareText, Repeat2 } from 'lucide-react';
 import { VoteButtons } from './VoteButtons';
 import type { Post } from '@/services/api.interface';
 import { motion } from 'framer-motion';
 import { RoleBadge } from './RoleBadge';
+import { isOwner, siteConfig } from '@/config/site';
 
 interface ArticleCardProps {
   post: Post;
@@ -18,12 +19,7 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
   const location = useLocation();
   const linkState = { from: { label: fromLabel || 'Feed', path: location.pathname + location.search } };
 
-  const permlink = post.id.split('/')[1];
-  const postLink = post.postType === 'poll'
-    ? `/polls/${permlink}`
-    : post.postType === 'forum'
-      ? `/forums/${permlink}`
-      : `/post/${post.id}`;
+  const postLink = `/post/${post.id}`;
 
   const typeBadge = post.postType === 'poll' ? (
     <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold bg-primary/10 text-primary border border-primary/20">
@@ -64,6 +60,14 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
         {/* Main content */}
         <div className={`flex-1 min-w-0 flex flex-col gap-2 ${!isCompact ? 'p-3.5 sm:p-4' : ''}`}>
 
+          {/* Resteem marker */}
+          {post.rebloggedBy && (
+            <p className="flex items-center gap-1.5 text-[11px] font-medium text-muted-foreground -mb-0.5">
+              <Repeat2 className="h-3.5 w-3.5" />
+              External article · Shared by {isOwner(post.rebloggedBy) ? siteConfig.ownerName : `@${post.rebloggedBy}`}
+            </p>
+          )}
+
           {/* Author + date row */}
           <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
             <Link
@@ -85,6 +89,12 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
             <time className="text-xs text-muted-foreground font-mono">
               {new Date(post.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
             </time>
+            {post.communityTitle && (
+              <>
+                <span className="text-xs text-muted-foreground">in</span>
+                <span className="text-xs text-muted-foreground font-medium truncate max-w-[10rem]">{post.communityTitle}</span>
+              </>
+            )}
             {typeBadge && <span className="ml-0.5">{typeBadge}</span>}
           </div>
 

@@ -2,6 +2,7 @@ import * as secp from '@noble/secp256k1';
 import { ripemd160 } from '@noble/hashes/ripemd160';
 import bs58 from 'bs58';
 import { steemRpc } from './steem.rpc';
+import { siteConfig } from '@/config/site';
 
 /**
  * Check if Steem Keychain browser extension is available
@@ -14,7 +15,7 @@ export function isKeychainAvailable(): boolean {
  * Generate a timestamped login message
  */
 export function generateLoginMessage(): string {
-  return `Login to SteemDev ${Date.now()}`;
+  return `Login to ${siteConfig.name} ${Date.now()}`;
 }
 
 /**

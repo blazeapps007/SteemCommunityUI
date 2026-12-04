@@ -1,11 +1,21 @@
-COMMUNITY_ID="hive-xxxxx"
-SITE_URL="https://your-site.example.com"
+# ── Personal site ────────────────────────────────────────────────────────────
+# The Steem account this site belongs to. Its blog is the home feed, its profile
+# is /about, and it is the only account allowed to publish from /write.
+VITE_OWNER_ACCOUNT="blaze.apps"
+VITE_SITE_NAME="Blaze Blogs"
+# How you are named in the UI ("External article · Shared by Blaze Apps")
+VITE_OWNER_NAME="Blaze Apps"
+# Public URL of the deployed site (used for the post footer and OG links)
 VITE_SITE_URL="https://your-site.example.com"
-VITE_COMMUNITY_LOGO="https://api.dicebear.com/9.x/bottts-neutral/svg?seed=xxxxx"
-VITE_COMMUNITY_ID="hive-xxxxx"
-VITE_COMMUNITY_TAGLINE="Your tagline here"
-VITE_STEEM_RPC_NODES="https://rpc-node1.example.com,https://rpc-node2.example.com"
+
+# ── Steem RPC ────────────────────────────────────────────────────────────────
+VITE_STEEM_RPC_NODES="https://api.steemit.com,https://rpc-node2.example.com"
 VITE_STEEM_RPC_TIMEOUT="8000"
-DATABASE_URL="postgresql://user:password@host.example.com/dbname?sslmode=require"
+
+# ── Netlify Functions (bookmarks, drafts, login JWT) ─────────────────────────
+VITE_SUPABASE_URL="https://your-project.supabase.co"
+SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
 JWT_SECRET="your-jwt-secret-here"
+
+# ── Edge functions ───────────────────────────────────────────────────────────
 COINMARKETCAP_API_KEY="your-cmc-api-key-optional"

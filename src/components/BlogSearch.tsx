@@ -1,90 +1,70 @@
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, X, Loader2 } from 'lucide-react';
+import { Search, X, Loader2, Repeat2 } from 'lucide-react';
+import { useBlogArchive } from '@/hooks/useOwner';
+import type { Post } from '@/services/api.interface';
 
-interface MemberResult {
-  account: string;
-  displayName: string;
-  avatarUrl: string;
-  title?: string;
-}
-
-interface MemberSearchProps {
+interface BlogSearchProps {
   onClose?: () => void;
   autoFocus?: boolean;
   className?: string;
 }
 
-export function MemberSearch({ onClose, autoFocus, className = '' }: MemberSearchProps) {
+const MAX_RESULTS = 8;
+
+/** Client-side search over the owner's blog archive (titles and tags). */
+export function BlogSearch({ onClose, autoFocus, className = '' }: BlogSearchProps) {
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<MemberResult[]>([]);
-  const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [activeIdx, setActiveIdx] = useState(-1);
   const inputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const navigate = useNavigate();
+  const { data: archive, isLoading } = useBlogArchive();
 
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus();
   }, [autoFocus]);
 
-  const search = useCallback(async (q: string) => {
-    setLoading(true);
-    try {
-      const res = await fetch(`/api/search/members?q=${encodeURIComponent(q)}`);
-      if (res.ok) {
-        const data = await res.json();
-        setResults(data);
-        setOpen(true);
-        setActiveIdx(-1);
-      }
-    } catch {}
-    setLoading(false);
-  }, []);
+  const results = useMemo<Post[]>(() => {
+    const q = query.trim().toLowerCase();
+    if (!q || !archive) return [];
+    return archive
+      .filter(p => p.title.toLowerCase().includes(q) || p.tags.some(t => t.includes(q)))
+      .slice(0, MAX_RESULTS);
+  }, [query, archive]);
 
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (query.trim().length === 0) {
-      setResults([]);
-      setOpen(false);
-      return;
-    }
-    debounceRef.current = setTimeout(() => search(query.trim()), 220);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [query, search]);
+    setOpen(query.trim().length > 0);
+    setActiveIdx(-1);
+  }, [query]);
 
-  // Close on outside click
   useEffect(() => {
     function handle(e: MouseEvent) {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) setOpen(false);
     }
     document.addEventListener('mousedown', handle);
     return () => document.removeEventListener('mousedown', handle);
   }, []);
 
-  const goTo = (account: string) => {
-    navigate(`/user/${account}`);
+  const goTo = (post: Post) => {
+    navigate(`/post/${post.id}`, { state: { from: { label: 'Search', path: location.pathname } } });
     setQuery('');
     setOpen(false);
     onClose?.();
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') { setOpen(false); onClose?.(); return; }
     if (!open || results.length === 0) return;
     if (e.key === 'ArrowDown') { e.preventDefault(); setActiveIdx(i => Math.min(i + 1, results.length - 1)); }
-    if (e.key === 'ArrowUp')   { e.preventDefault(); setActiveIdx(i => Math.max(i - 1, -1)); }
-    if (e.key === 'Enter' && activeIdx >= 0) { e.preventDefault(); goTo(results[activeIdx].account); }
-    if (e.key === 'Escape') { setOpen(false); onClose?.(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); setActiveIdx(i => Math.max(i - 1, -1)); }
+    if (e.key === 'Enter' && activeIdx >= 0) { e.preventDefault(); goTo(results[activeIdx]); }
   };
 
   const highlight = (text: string, q: string) => {
-    if (!q || !text) return text;
     const idx = text.toLowerCase().indexOf(q.toLowerCase());
-    if (idx === -1) return text;
+    if (!q || idx === -1) return text;
     return (
       <>
         {text.slice(0, idx)}
@@ -93,6 +73,9 @@ export function MemberSearch({ onClose, autoFocus, className = '' }: MemberSearc
       </>
     );
   };
+
+  const q = query.trim();
+  const searching = open && isLoading;
 
   return (
     <div ref={containerRef} className={`relative ${className}`}>
@@ -104,16 +87,18 @@ export function MemberSearch({ onClose, autoFocus, className = '' }: MemberSearc
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={handleKeyDown}
-          onFocus={() => { if (results.length > 0) setOpen(true); }}
-          placeholder="Search members..."
+          onFocus={() => { if (q) setOpen(true); }}
+          placeholder="Search the blog..."
+          aria-label="Search the blog"
           className="w-full pl-9 pr-8 py-1.5 rounded-md bg-muted border border-border text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/40 transition-all"
         />
-        {loading ? (
+        {searching ? (
           <Loader2 className="absolute right-2.5 h-3.5 w-3.5 text-muted-foreground animate-spin" />
         ) : query ? (
           <button
             className="absolute right-2 text-muted-foreground hover:text-foreground p-1"
             onMouseDown={() => { setQuery(''); setOpen(false); onClose?.(); }}
+            aria-label="Clear search"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -122,34 +107,21 @@ export function MemberSearch({ onClose, autoFocus, className = '' }: MemberSearc
 
       {open && results.length > 0 && (
         <div className="absolute left-0 right-0 top-full mt-1.5 z-[100] rounded-xl border border-border bg-card shadow-xl overflow-hidden">
-          {results.map((m, i) => (
+          {results.map((post, i) => (
             <button
-              key={m.account}
-              onMouseDown={() => goTo(m.account)}
+              key={post.id}
+              onMouseDown={() => goTo(post)}
               className={`w-full flex items-center gap-3 px-3 py-2.5 text-left transition-colors ${
                 i === activeIdx ? 'bg-muted' : 'hover:bg-muted/60'
               } ${i !== results.length - 1 ? 'border-b border-border/40' : ''}`}
             >
-              <img
-                src={m.avatarUrl}
-                alt={m.account}
-                className="h-7 w-7 rounded-full object-cover shrink-0 bg-muted"
-              />
+              <img src={post.coverImage} alt="" className="h-9 w-12 rounded object-cover shrink-0 bg-muted" loading="lazy" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  {m.displayName && (
-                    <p className="text-sm font-medium text-foreground leading-tight truncate">
-                      {highlight(m.displayName, query)}
-                    </p>
-                  )}
-                  {m.title && (
-                    <span className="shrink-0 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-secondary/15 text-secondary leading-none">
-                      {m.title}
-                    </span>
-                  )}
-                </div>
-                <p className={`truncate ${m.displayName ? 'text-xs text-muted-foreground' : 'text-sm font-medium text-foreground'}`}>
-                  @{highlight(m.account, query)}
+                <p className="text-sm font-medium text-foreground leading-tight line-clamp-1">{highlight(post.title, q)}</p>
+                <p className="text-xs text-muted-foreground truncate flex items-center gap-1">
+                  {post.rebloggedBy && <Repeat2 className="h-3 w-3 shrink-0" />}
+                  {new Date(post.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                  {post.tags.length > 0 && <span className="font-mono"> · #{post.tags.slice(0, 3).join(' #')}</span>}
                 </p>
               </div>
             </button>
@@ -157,9 +129,9 @@ export function MemberSearch({ onClose, autoFocus, className = '' }: MemberSearc
         </div>
       )}
 
-      {open && query && results.length === 0 && !loading && (
+      {open && q && results.length === 0 && !isLoading && (
         <div className="absolute left-0 right-0 top-full mt-1.5 z-[100] rounded-xl border border-border bg-card shadow-xl px-4 py-3 text-sm text-muted-foreground">
-          No members found for "{query}"
+          No posts match "{q}"
         </div>
       )}
     </div>

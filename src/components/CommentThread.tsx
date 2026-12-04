@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Send, ChevronDown, Loader2, MessageSquare } from 'lucide-react';
 import MarkdownPreview from '@uiw/react-markdown-preview';
+import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
 import { VoteButtons } from './VoteButtons';
 import type { Comment } from '@/services/api.interface';
 import { fetchDeeperReplies } from '@/services/steem.comments';
@@ -16,6 +17,8 @@ interface CommentThreadProps {
 
 export function CommentThread({ postId, comments: initialComments }: CommentThreadProps) {
   const [comments, setComments] = useState(initialComments);
+  // Comments load after the post, so pick them up when the prop changes
+  useEffect(() => { setComments(initialComments); }, [initialComments]);
   const [newComment, setNewComment] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const currentUser = useAppStore(s => s.currentUser);
@@ -53,7 +56,7 @@ export function CommentThread({ postId, comments: initialComments }: CommentThre
       permlink,
       title: '',
       body: newComment,
-      jsonMetadata: JSON.stringify({ app: 'wox/1.0' }),
+      jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
     };
 
     try {
@@ -159,7 +162,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
       permlink,
       title: '',
       body: replyBody,
-      jsonMetadata: JSON.stringify({ app: 'wox/1.0' }),
+      jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
     };
 
     try {
@@ -201,7 +204,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
             {comment.pending && <span className="text-xs text-muted-foreground italic">posting...</span>}
           </div>
           <div className="text-sm text-foreground/90 [&_.wmde-markdown]:!bg-transparent [&_.wmde-markdown]:!text-inherit [&_.wmde-markdown]:!text-sm" data-color-mode="auto">
-            <MarkdownPreview source={comment.body} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} />
+            <MarkdownPreview source={normalizeSteemMarkdown(comment.body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} />
           </div>
           <div className="flex items-center gap-3">
             <VoteButtons postId={comment.id} votes={comment.votes} userVote={comment.userVote} size="sm" />

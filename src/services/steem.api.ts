@@ -1,10 +1,9 @@
-import type { ApiService, Post, Comment, User, Tag, Notification, WalletTransaction, Community, ForumThread, ForumReply, Poll } from './api.interface';
+import type { ApiService, Post, Comment, User, Tag, Notification } from './api.interface';
 import { steemRpc } from './steem.rpc';
 import { fetchAccounts, fetchFollowCount } from './steem.accounts';
-import { fetchRankedPosts, fetchAccountPosts, type RankedSort } from './steem.posts';
+import { fetchBlogPage, fetchPost, fetchAccountPosts, fetchBlogArchive, fetchBlogPostsByTag, topTags } from './steem.posts';
 import { fetchComments } from './steem.comments';
 import { getAvatarUrl } from './avatar';
-import { fetchCommunity } from './steem.community';
 
 interface RawNotification {
   id: number;
@@ -133,14 +132,17 @@ function toHttps(url: string): string {
 
 export const steemApi: ApiService = {
   async getPosts(tag?: string, sort?: string): Promise<Post[]> {
-    return fetchRankedPosts((sort as RankedSort) || 'trending');
+    if (tag) {
+      return fetchBlogPostsByTag(tag);
+    }
+    const { posts } = await fetchBlogPage(sort === 'posts' ? 'posts' : 'blog', 50);
+    return posts;
   },
 
   async getPostById(id: string): Promise<Post> {
-    const posts = await fetchRankedPosts('trending', 100);
-    const post = posts.find(p => p.id === id);
-    if (!post) throw new Error(`Post ${id} not found`);
-    return post;
+    const [author, ...rest] = id.split('/');
+    if (!author || rest.length === 0) throw new Error(`Invalid post id ${id}`);
+    return fetchPost(author, rest.join('/'));
   },
 
   async createPost(post: Partial<Post>): Promise<Post> {
@@ -154,7 +156,8 @@ export const steemApi: ApiService = {
   },
 
   async getComments(postId: string): Promise<Comment[]> {
-    return fetchComments(postId);
+    const [author, ...rest] = postId.split('/');
+    return fetchComments(author, rest.join('/'));
   },
 
   async addComment(postId: string, body: string, parentId?: string): Promise<Comment> {
@@ -187,8 +190,8 @@ export const steemApi: ApiService = {
   },
 
   async getTags(): Promise<Tag[]> {
-    // TODO: Implement with tags_api
-    return [];
+    const archive = await fetchBlogArchive();
+    return topTags(archive, 20).map(({ tag, count }) => ({ name: tag, postCount: count, trending: false }));
   },
 
   async getNotifications(username?: string): Promise<Notification[]> {
@@ -202,41 +205,6 @@ export const steemApi: ApiService = {
     return raw.map(mapNotification);
   },
 
-  async getWalletHistory(): Promise<WalletTransaction[]> {
-    // TODO: Implement with account_history_api
-    return [];
-  },
-
-  async getCommunity(): Promise<Community> {
-    return fetchCommunity();
-  },
-
-  async getCommunityMembers(): Promise<User[]> {
-    const res = await fetch("/api/community/members");
-    if (!res.ok) return [];
-    const data: { account: string; displayName: string; avatarUrl: string }[] = await res.json();
-    return data.map((m) => ({
-      id: m.account,
-      username: m.account,
-      displayName: m.displayName || m.account,
-      avatar: m.avatarUrl,
-      bio: "",
-      followers: 0,
-      following: 0,
-      postCount: 0,
-      joinedDate: "",
-      reputation: 0,
-      steemPower: 0,
-      steemBalance: 0,
-      sbdBalance: 0,
-    }));
-  },
-
-  async getTopContentCreators(): Promise<User[]> {
-    // TODO: Implement with bridge.get_trending_accounts
-    return [];
-  },
-
   async toggleBookmark(postId: string): Promise<void> {
     // Client-side only feature
     throw new Error('Not implemented');
@@ -244,51 +212,6 @@ export const steemApi: ApiService = {
 
   async followUser(username: string): Promise<void> {
     // TODO: Implement with steem.broadcast
-    throw new Error('Not implemented');
-  },
-
-  async getForumThreads(): Promise<ForumThread[]> {
-    // TODO: Implement
-    return [];
-  },
-
-  async getForumThread(id: string): Promise<ForumThread> {
-    // TODO: Implement
-    throw new Error('Not implemented');
-  },
-
-  async getForumReplies(threadId: string): Promise<ForumReply[]> {
-    // TODO: Implement
-    return [];
-  },
-
-  async createForumThread(data: Partial<ForumThread>): Promise<ForumThread> {
-    // TODO: Implement
-    throw new Error('Not implemented');
-  },
-
-  async addForumReply(threadId: string, body: string, parentId?: string): Promise<ForumReply> {
-    // TODO: Implement
-    throw new Error('Not implemented');
-  },
-
-  async getPolls(): Promise<Poll[]> {
-    // TODO: Implement
-    return [];
-  },
-
-  async getPoll(id: string): Promise<Poll> {
-    // TODO: Implement
-    throw new Error('Not implemented');
-  },
-
-  async createPoll(data: { title: string; description: string; options: string[]; endsAt: string; tags?: string[] }): Promise<Poll> {
-    // TODO: Implement
-    throw new Error('Not implemented');
-  },
-
-  async votePoll(pollId: string, optionId: string): Promise<Poll> {
-    // TODO: Implement
     throw new Error('Not implemented');
   },
 };
