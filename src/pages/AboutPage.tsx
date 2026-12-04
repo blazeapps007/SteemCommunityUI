@@ -3,9 +3,10 @@ import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { ArticleCard } from '@/components/ArticleCard';
 import { FollowListDialog } from '@/components/FollowListDialog';
-import { siteConfig } from '@/config/site';
+import { siteConfig, frontendProfileUrl, frontendCommunityUrl } from '@/config/site';
 import { getAvatarUrl } from '@/services/avatar';
-import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunities } from '@/hooks/useOwner';
+import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunities, useAdjustOwnerFollowers } from '@/hooks/useOwner';
+import { FollowButton } from '@/components/FollowButton';
 import { topTags } from '@/services/steem.posts';
 import {
   Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
@@ -21,6 +22,7 @@ export default function AboutPage() {
   const owner = siteConfig.ownerAccount;
   const { data: profile, isLoading, isError } = useOwnerProfile();
   const { data: followCount } = useOwnerFollowCount();
+  const adjustFollowers = useAdjustOwnerFollowers();
   const { data: archive } = useBlogArchive();
   const { data: communities } = useCommunities(owner);
   const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
@@ -117,14 +119,17 @@ export default function AboutPage() {
               <Stat icon={FileText} label="Posts & comments" value={profile.postCount} />
             </div>
 
-            <a
-              href={`https://steemit.com/@${owner}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity"
-            >
-              Follow me on Steem <ExternalLink className="h-3.5 w-3.5" />
-            </a>
+            <div className="flex flex-wrap items-center gap-3">
+              <FollowButton account={owner} onChange={adjustFollowers} />
+              <a
+                href={frontendProfileUrl(owner)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-primary transition-colors"
+              >
+                View on Blazedit <ExternalLink className="h-3.5 w-3.5" />
+              </a>
+            </div>
           </div>
         </section>
 
@@ -174,7 +179,7 @@ export default function AboutPage() {
                 {others.map((c) => (
                   <a
                     key={c.id}
-                    href={`https://steemit.com/trending/${c.id}`}
+                    href={frontendCommunityUrl(c.id)}
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-sm px-3 py-1.5 rounded-lg bg-muted text-muted-foreground hover:text-foreground transition-colors"
@@ -232,7 +237,7 @@ function Stat({
 function CommunityCard({ id, title, role, roleTitle }: { id: string; title: string; role: string; roleTitle: string }) {
   return (
     <a
-      href={`https://steemit.com/trending/${id}`}
+      href={frontendCommunityUrl(id)}
       target="_blank"
       rel="noopener noreferrer"
       className="flex items-center gap-3 rounded-xl border border-border bg-card p-3 hover:border-primary/40 transition-colors"

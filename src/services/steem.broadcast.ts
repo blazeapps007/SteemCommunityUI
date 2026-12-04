@@ -433,3 +433,23 @@ export function broadcastCustomJsonWithKeychain(
     );
   });
 }
+
+/**
+ * Follow or unfollow `following` as `follower` (custom_json id "follow", posting authority).
+ * Signs with the stored posting key or asks Keychain, depending on how the user logged in.
+ */
+export async function broadcastFollow(
+  follower: string,
+  following: string,
+  follow: boolean,
+  loginMethod: 'keychain' | 'posting_key',
+): Promise<void> {
+  const json = JSON.stringify(['follow', { follower, following, what: follow ? ['blog'] : [] }]);
+  if (loginMethod === 'posting_key') {
+    const wif = getStoredPostingKey();
+    if (!wif) throw new Error('Posting key not found in session. Please log in again.');
+    await broadcastCustomJsonWithKey(follower, 'follow', json, wif);
+  } else {
+    await broadcastCustomJsonWithKeychain(follower, 'follow', json, `${follow ? 'Follow' : 'Unfollow'} @${following}`);
+  }
+}

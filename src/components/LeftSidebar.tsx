@@ -1,6 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
 import { Home, UserRound, PenSquare, Hash } from 'lucide-react';
-import { siteConfig, isOwner } from '@/config/site';
+import { siteConfig, isOwner, frontendProfileUrl } from '@/config/site';
 import { useAppStore } from '@/store/useAppStore';
 import { useBlogTags } from '@/hooks/useOwner';
 
@@ -60,7 +60,7 @@ export function LeftSidebar({ className = '' }: LeftSidebarProps) {
         <p className="text-[10px] text-muted-foreground font-mono leading-relaxed">
           © {new Date().getFullYear()} {siteConfig.name}<br />
           <a
-            href={`https://steemit.com/@${siteConfig.ownerAccount}`}
+            href={frontendProfileUrl(siteConfig.ownerAccount)}
             target="_blank"
             rel="noopener noreferrer"
             className="hover:text-primary transition-colors"

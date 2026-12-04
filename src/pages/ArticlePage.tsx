@@ -10,7 +10,8 @@ import { fetchPost } from '@/services/steem.posts';
 import { fetchComments } from '@/services/steem.comments';
 import { useAppStore } from '@/store/useAppStore';
 import type { Post, Comment as CommentType } from '@/services/api.interface';
-import { ArrowLeft, Clock, Share2, Bookmark, BookmarkCheck, User } from 'lucide-react';
+import { ArrowLeft, Clock, Share2, User } from 'lucide-react';
+import { BookmarkButton } from '@/components/BookmarkButton';
 import { RoleBadge } from '@/components/RoleBadge';
 
 export default function ArticlePage() {
@@ -126,9 +127,11 @@ export default function ArticlePage() {
             <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
               <Share2 className="h-5 w-5" />
             </button>
-            <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
-              {post.bookmarked ? <BookmarkCheck className="h-5 w-5 text-primary" /> : <Bookmark className="h-5 w-5" />}
-            </button>
+            <BookmarkButton
+              postId={post.id}
+              iconClassName="h-5 w-5"
+              className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+            />
           </div>
         </div>
 

@@ -5,7 +5,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm run dev          # Vite dev server only, on port 5000 (no API server)
+npm run dev          # Vite dev server on port 5000, incl. /api/* and crawler link previews
 npm run build        # Production build to dist/
 npm run build:dev    # Build in development mode
 npm run lint         # ESLint
@@ -16,13 +16,13 @@ npm run preview      # Serve the production build
 
 Single test file: `npx vitest run src/path/to/file.test.ts`. Vitest only picks up `src/**/*.{test,spec}.{ts,tsx}`.
 
-`docker compose up --build` runs everything, functions included, on http://localhost:8888. The container runs `netlify dev`: Vite sits on port 5000 behind the Netlify proxy, and the Node and Deno edge functions are served under `/api/*`. It reads `.env` if present. There is no source mount, so rebuild after code changes.
+Typecheck the server side (`server/`, `api/`, `middleware.ts`) with `npx tsc -p tsconfig.server.json`. `tsconfig.app.json` covers only `src/`.
 
-`npm run dev` serves the frontend only. There is no Express server and no Vite proxy, so every `/api/*` route (bookmarks, drafts, auth, notifications, SBD price) fails locally unless you run the app through the Netlify CLI (`netlify dev`). The Netlify CLI is not a project dependency. Blockchain reads and writes work under plain `npm run dev`.
+`docker compose up --build` runs the same Vite dev server on http://localhost:8888. It reads `.env` if present. There is no source mount, so rebuild after code changes.
 
 ## Architecture
 
-A personal blog for one Steem account (the `BlazeUI` branch, for `@blaze.apps`). It was forked from a community app (branch `SteemDevUi`), with forums, polls, wallet and the members list removed. It reads and writes the Steem blockchain directly from the browser. Netlify Functions backed by Supabase provide the off-chain features (bookmarks, drafts, login JWT).
+A personal blog for one Steem account (the `main` branch, for `@blaze.apps`; the earlier World of Xpilar scaffold lives on `WorldofXpilar`). It was forked from a community app (branch `SteemDevUi`), with forums, polls, wallet and the members list removed. It reads and writes the Steem blockchain directly from the browser and is deployed on Vercel. There is no database: bookmarks and drafts live in the browser's localStorage.
 
 How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 - `/` is the owner's blog, including resteems (`bridge.get_account_posts`, sort `blog`). The "My Posts" tab uses sort `posts`. Pages load from the chain with a `start_author`/`start_permlink` cursor as you scroll.
@@ -33,13 +33,17 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 
 **Stack:** React 18, Vite 5 (SWC), TypeScript, shadcn/ui (Radix), Tailwind, TanStack Query v5, Zustand, React Router v6, react-hook-form + Zod. The `@/` alias points to `src/`.
 
-### Three runtimes
+### Browser and server
 
 1. **Browser SPA** (`src/`): all Steem RPC reads and transaction signing happen here.
-2. **Netlify Functions** (`netlify/functions/`, Node): the database-backed routes `steem-auth`, `bookmarks` and `drafts`. `netlify.toml` redirects `/api/<name>` and `/api/<name>/*` to `/.netlify/functions/<name>`. Each handler parses sub-paths itself from `event.path` (for example `["api","bookmarks",":id"]`). Each one creates its own Supabase client from `VITE_SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`, and falls back to `VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY` if the service-role key is unset.
-3. **Netlify Edge Functions** (`netlify/edge-functions/`, Deno): `og.ts` injects OG meta tags for crawlers on `/`, `/about` (the owner's profile), `/post/*` and `/user/*`. `sbd-price.ts` proxies CoinMarketCap. `notifications.ts` queries SteemWorld SDS (`sds.steemworld.org`). Routes are mapped in `netlify.toml`. Edge functions read env with `Deno.env.get`, not `import.meta.env`.
+2. **Server code** (`server/`): Web-standard `(Request) => Response` handlers that read env from `process.env`.
+   - `sbd-price.ts`: SBD/USD from CoinMarketCap when `COINMARKETCAP_API_KEY` is set, otherwise CoinGecko, with a $1 fallback.
+   - `notifications.ts`: proxies SteemWorld SDS (`sds.steemworld.org`).
+   - `og.ts`: returns an OG/Twitter meta page for crawlers on `/`, `/about`, `/post/*` and `/user/*`, and `null` for everyone else.
 
-The frontend never talks to Supabase directly. `src/lib/supabase.ts` and `src/integrations/supabase/` (Lovable-generated) are not imported anywhere. DB-backed services such as `src/services/bookmarks.service.ts` call `/api/*` with `fetch`.
+The same server code runs in two places:
+- **On Vercel:** `api/sbd-price.ts`, `api/notifications.ts` and `api/notifications/count.ts` are Vercel Functions (`export default { fetch }`). `middleware.ts` is Routing Middleware: it calls `ogResponse` and falls through with `next()` from `@vercel/functions`. `vercel.json` adds the SPA fallback rewrite, excluding `/api/`.
+- **Locally:** the `vercelDev()` plugin in `vite.config.ts` serves the same routes from the dev server through `ssrLoadModule`. It also loads `.env` into `process.env`. Its `API_ROUTES` table and `OG_PATHS` must match `api/` and the middleware matcher. Inside `api/` and `middleware.ts`, import `server/` modules with a `.js` extension.
 
 ### Services layer (`src/services/`)
 
@@ -47,22 +51,20 @@ The frontend never talks to Supabase directly. `src/lib/supabase.ts` and `src/in
 - `steem.posts.ts`, `steem.accounts.ts`, `steem.comments.ts`, `steem.community.ts`: domain reads (`condenser_api`, `bridge`, `follow_api`). `bridge.get_account_posts` includes the start entry on each page and rejects `limit` > 100. `fetchBlogPage` handles both.
 - `steem.api.ts` implements the `ApiService` interface from `api.interface.ts`, which also defines the shared `User` and `Post` types. `services/index.ts` exports it as `api`.
 - `steem.broadcast.ts`: writes. For posting-key users it builds the transaction from `get_dynamic_global_properties`, serializes the ops to Steem binary format, signs `sha256(chainId ‖ tx)` with `@noble/secp256k1` (chainId is 32 zero bytes), and broadcasts with `broadcast_transaction_synchronous`. For Keychain users it calls `window.steem_keychain.requestBroadcast`. Components branch on `currentUser.loginMethod` (`'keychain' | 'posting_key'`). See `VoteButtons.tsx`, `CommentThread.tsx` and `WritePage.tsx`.
-- `steem.auth.ts`: Keychain `requestSignBuffer`, and `verifyPostingKey`, which derives the STM public key from the WIF and compares it with the account's posting `key_auths`. `registerLogin` then calls `/api/steem-auth` for a JWT.
+- `steem.auth.ts`: Keychain `requestSignBuffer`, and `verifyPostingKey`, which derives the STM public key from the WIF and compares it with the account's posting `key_auths`.
+- `bookmarks.service.ts` and `drafts.service.ts`: localStorage, keyed per account (`blaze_bookmarks:<user>`, `blaze_drafts:<user>`). They are not synced across devices. `BookmarkButton` and `SavedPage` use `useBookmark` / `useBookmarkIds`; `SavedPage` refetches each saved post from the chain.
+- `FollowButton` broadcasts the `follow` custom_json (`broadcastFollow` in `steem.broadcast.ts`).
 
 ### Auth and session state
 
-`src/store/useAppStore.ts` (Zustand) holds `currentUser` and `jwt`. Everything lives in `sessionStorage`: `wox_user`, `wox_jwt`, and `posting_key` (the WIF, managed in `steem.broadcast.ts`). Logout clears all three.
+`src/store/useAppStore.ts` (Zustand) holds `currentUser`. Session state lives in `sessionStorage`: `wox_user`, plus `posting_key` (the WIF, managed in `steem.broadcast.ts`). Logout clears both.
 
-Login ownership is proven only in the browser. `/api/steem-auth` takes just a `username` and returns a 7-day HS256 JWT. The DB functions do not verify that JWT; they trust the `username`, `author` or `voter` fields in the request. Keep this in mind when you touch auth or the DB routes.
+Login ownership is proven only in the browser: a Keychain signature or the posting-key check. There is no server session. Anything that must be trusted is enforced by the chain, which requires a signed transaction.
 
 ### Configuration
 
 - Frontend config is in `src/config/site.ts` (`siteConfig`: `ownerAccount`, `name`, `siteUrl`, RPC nodes, timeout, each with a default) plus `isOwner()`. The logo (`AppLogo`, favicon, and the OG image for `/`) is `public/logo.png`, with a small copy at `public/logo-192.png` and a favicon at `public/logo-32.png`. `index.html` meta tags are hardcoded for blaze.apps.
-- `sample-env` is the env template. Variables the code reads: `VITE_OWNER_ACCOUNT`, `VITE_OWNER_NAME` (display name, e.g. on resteem labels), `VITE_SITE_NAME`, `VITE_SITE_URL` (if unset, posts get no footer), `VITE_STEEM_RPC_NODES` (defaults to api.steemit.com), `VITE_STEEM_RPC_TIMEOUT`, `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_DEFAULT_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `JWT_SECRET`, `COINMARKETCAP_API_KEY`. `og.ts` reads the same `VITE_*` names through `Deno.env`.
-
-### Database (Supabase Postgres)
-
-Tables are inferred from the functions, since the repo has no migrations: `steem_users`, `bookmarks`, `drafts`. (The `polls`/`forum_*` tables belong to the community branch.)
+- `sample-env` is the env template. Variables the code reads: `VITE_OWNER_ACCOUNT`, `VITE_OWNER_NAME` (display name, e.g. on resteem labels), `VITE_SITE_NAME`, `VITE_SITE_URL` (if unset, posts get no footer), `VITE_STEEM_FRONTEND_URL` (where profile and community links open; default blazedit.xyz), `VITE_STEEM_RPC_NODES` (defaults to api.steemit.com), `VITE_STEEM_RPC_TIMEOUT`, and the server-only `COINMARKETCAP_API_KEY`. `server/og.ts` reads the same `VITE_*` names from `process.env`. On Vercel, set them under Project → Settings → Environment Variables.
 
 ### Styling
 
@@ -70,4 +72,4 @@ Dark mode only by default (`next-themes`, `defaultTheme="dark"`, `enableSystem={
 
 ### Other agent docs
 
-`README.md`, `AGENTS.md`, `QWEN.md` and `replit.md` describe an older Express/`server/` + Drizzle community setup that no longer exists. Where they conflict with this file, trust the code.
+`README.md`, `AGENTS.md`, `QWEN.md`, `replit.md` and `.replit` describe an older Express + Drizzle community setup that no longer exists. Their `server/` is not today's `server/`. Where they conflict with this file, trust the code.

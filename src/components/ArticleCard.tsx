@@ -1,5 +1,6 @@
 import { Link, useLocation } from 'react-router-dom';
-import { Clock, MessageCircle, Bookmark, BookmarkCheck, BarChart3, MessageSquareText, Repeat2 } from 'lucide-react';
+import { Clock, MessageCircle, BarChart3, MessageSquareText, Repeat2 } from 'lucide-react';
+import { BookmarkButton } from './BookmarkButton';
 import { VoteButtons } from './VoteButtons';
 import type { Post } from '@/services/api.interface';
 import { motion } from 'framer-motion';
@@ -185,11 +186,7 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
                 {post.readingTime}m
               </span>
               <span className="font-mono font-semibold text-green-500 dark:text-green-400">${post.payout.toFixed(2)}</span>
-              <button className="hover:text-foreground transition-colors min-h-[36px] px-1 flex items-center">
-                {post.bookmarked
-                  ? <BookmarkCheck className="h-3.5 w-3.5 text-primary" />
-                  : <Bookmark className="h-3.5 w-3.5" />}
-              </button>
+              <BookmarkButton postId={post.id} className="hover:text-foreground transition-colors min-h-[36px] px-1 flex items-center" />
             </div>
           </div>
         </div>

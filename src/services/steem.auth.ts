@@ -79,21 +79,3 @@ export async function verifyPostingKey(username: string, wif: string): Promise<b
   }
 }
 
-/**
- * Register or update login via the backend API, returns JWT token
- */
-export async function registerLogin(username: string): Promise<string> {
-  const res = await fetch('/api/steem-auth', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ username }),
-  });
-
-  if (!res.ok) {
-    const errData = await res.json().catch(() => ({}));
-    throw new Error(errData.error || 'Login registration failed');
-  }
-
-  const data = await res.json();
-  return data.token;
-}

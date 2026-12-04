@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { siteConfig } from '@/config/site';
 import { fetchAccounts, fetchFollowCount } from '@/services/steem.accounts';
 import { fetchBlogArchive, topTags } from '@/services/steem.posts';
@@ -21,6 +21,16 @@ export function useOwnerFollowCount() {
     queryFn: () => fetchFollowCount(siteConfig.ownerAccount),
     staleTime: STALE,
   });
+}
+
+/** Adjust the cached owner follower count after a follow/unfollow (the chain index lags a little). */
+export function useAdjustOwnerFollowers() {
+  const queryClient = useQueryClient();
+  return (delta: number) =>
+    queryClient.setQueryData<{ follower_count: number; following_count: number }>(
+      ['owner-follow-count', siteConfig.ownerAccount],
+      (old) => (old ? { ...old, follower_count: Math.max(0, old.follower_count + delta) } : old),
+    );
 }
 
 /** Up to ~500 most recent blog entries (incl. resteems). Shared by tags, search and About. */

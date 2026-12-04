@@ -16,7 +16,19 @@ export const siteConfig = {
     .map((n) => n.trim())
     .filter(Boolean),
   rpcTimeout: Number(env.VITE_STEEM_RPC_TIMEOUT) || 8000,
+  /** Steem front end that outbound profile and community links open in */
+  frontendUrl: ((env.VITE_STEEM_FRONTEND_URL as string) || 'https://blazedit.xyz').replace(/\/$/, ''),
 };
+
+/** Profile page on the Steem front end, e.g. https://blazedit.xyz/blaze.apps */
+export function frontendProfileUrl(account: string): string {
+  return `${siteConfig.frontendUrl}/${account}`;
+}
+
+/** Community page on the Steem front end, e.g. https://blazedit.xyz/community/hive-196917 */
+export function frontendCommunityUrl(id: string): string {
+  return `${siteConfig.frontendUrl}/community/${id}`;
+}
 
 /** True when `username` is the site owner (the only account allowed to publish). */
 export function isOwner(username?: string | null): boolean {

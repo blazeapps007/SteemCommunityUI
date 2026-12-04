@@ -118,3 +118,9 @@ export async function fetchFollowers(account: string, start = '', limit = 50): P
 export async function fetchFollowing(account: string, start = '', limit = 50): Promise<FollowEntry[]> {
   return steemRpc<FollowEntry[]>('follow_api.get_following', { account, start, type: 'blog', limit });
 }
+
+/** Whether `follower` follows `following` (blog follow; mutes don't count). */
+export async function isFollowing(follower: string, following: string): Promise<boolean> {
+  const [entry] = await fetchFollowing(follower, following, 1);
+  return !!entry && entry.following === following && (entry.what ?? []).includes('blog');
+}

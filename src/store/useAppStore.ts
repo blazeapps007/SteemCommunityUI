@@ -8,29 +8,26 @@ export interface SteemUser {
   loginMethod: 'keychain' | 'posting_key';
 }
 
-function loadSession(): { user: SteemUser | null; jwt: string | null } {
+/** Signed-in user, kept for the browser session. Ownership is proven at login (Keychain signature
+ * or posting-key check) entirely in the browser; there is no server session. */
+function loadUser(): SteemUser | null {
   try {
     const raw = sessionStorage.getItem('wox_user');
-    const jwt = sessionStorage.getItem('wox_jwt');
-    return { user: raw ? JSON.parse(raw) : null, jwt };
+    return raw ? JSON.parse(raw) : null;
   } catch {
-    return { user: null, jwt: null };
+    return null;
   }
 }
 
 interface AppState {
   currentUser: SteemUser | null;
-  jwt: string | null;
-  login: (username: string, loginMethod: 'keychain' | 'posting_key', jwt: string) => void;
+  login: (username: string, loginMethod: 'keychain' | 'posting_key') => void;
   logout: () => void;
 }
 
-const session = loadSession();
-
 export const useAppStore = create<AppState>((set) => ({
-  currentUser: session.user,
-  jwt: session.jwt,
-  login: async (username, loginMethod, jwt) => {
+  currentUser: loadUser(),
+  login: async (username, loginMethod) => {
     // Set immediately with fallback avatar so UI doesn't wait
     const fallbackUser: SteemUser = {
       username,
@@ -38,8 +35,7 @@ export const useAppStore = create<AppState>((set) => ({
       loginMethod,
     };
     sessionStorage.setItem('wox_user', JSON.stringify(fallbackUser));
-    sessionStorage.setItem('wox_jwt', jwt);
-    set({ currentUser: fallbackUser, jwt });
+    set({ currentUser: fallbackUser });
 
     // Then fetch real profile image from blockchain and update
     try {
@@ -55,8 +51,8 @@ export const useAppStore = create<AppState>((set) => ({
   },
   logout: () => {
     sessionStorage.removeItem('wox_user');
-    sessionStorage.removeItem('wox_jwt');
+    sessionStorage.removeItem('wox_jwt'); // left over from older versions
     sessionStorage.removeItem('posting_key');
-    set({ currentUser: null, jwt: null });
+    set({ currentUser: null });
   },
 }));

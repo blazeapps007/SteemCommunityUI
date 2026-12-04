@@ -5,17 +5,15 @@ VITE_OWNER_ACCOUNT="blaze.apps"
 VITE_SITE_NAME="Blaze Blogs"
 # How you are named in the UI ("External article · Shared by Blaze Apps")
 VITE_OWNER_NAME="Blaze Apps"
-# Public URL of the deployed site (used for the post footer and OG links)
+# Steem front end that profile and community links open in
+VITE_STEEM_FRONTEND_URL="https://blazedit.xyz"
+# Public URL of the deployed site (post footer and link previews; e.g. https://your-app.vercel.app)
 VITE_SITE_URL="https://your-site.example.com"
 
 # ── Steem RPC ────────────────────────────────────────────────────────────────
 VITE_STEEM_RPC_NODES="https://api.steemit.com,https://rpc-node2.example.com"
 VITE_STEEM_RPC_TIMEOUT="8000"
 
-# ── Netlify Functions (bookmarks, drafts, login JWT) ─────────────────────────
-VITE_SUPABASE_URL="https://your-project.supabase.co"
-SUPABASE_SERVICE_ROLE_KEY="your-service-role-key"
-JWT_SECRET="your-jwt-secret-here"
-
-# ── Edge functions ───────────────────────────────────────────────────────────
+# ── Vercel functions (server-only; set these in Vercel → Project → Settings → Environment Variables)
+# Optional: SBD price from CoinMarketCap; without it /api/sbd-price uses CoinGecko
 COINMARKETCAP_API_KEY="your-cmc-api-key-optional"

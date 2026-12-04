@@ -1,4 +1,4 @@
-import { Config } from 'netlify:edge';
+/** GET /api/notifications and /api/notifications/count — proxies SteemWorld SDS notifications. */
 
 const SDS_BASE = 'https://sds.steemworld.org';
 
@@ -15,7 +15,7 @@ function json(data: unknown, status = 200) {
   });
 }
 
-export default async function handler(request: Request) {
+export async function notificationsHandler(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders });
 
   const url = new URL(request.url);
@@ -31,8 +31,8 @@ export default async function handler(request: Request) {
       );
       const data = await r.json();
       return json({ count: data.code === 0 ? data.result : 0 });
-    } catch (err: any) {
-      return json({ error: err.message }, 500);
+    } catch (err) {
+      return json({ error: err instanceof Error ? err.message : String(err) }, 500);
     }
   }
 
@@ -63,12 +63,8 @@ export default async function handler(request: Request) {
     });
 
     return json(notifications);
-  } catch (err: any) {
-    console.error('Notifications error:', err.message);
-    return json({ error: err.message }, 500);
+  } catch (err) {
+    console.error("Notifications error:", err);
+    return json({ error: err instanceof Error ? err.message : String(err) }, 500);
   }
 }
-
-export const config: Config = {
-  path: ['/api/notifications', '/api/notifications/count'],
-};

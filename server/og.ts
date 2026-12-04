@@ -1,17 +1,21 @@
-import type { Config, Context } from "https://edge.netlify.com";
+/**
+ * Link previews for crawlers: on /, /about, /post/* and /user/*, bots get a tiny HTML page with
+ * OG/Twitter meta tags built from chain data. Returns null for normal visitors (serve the SPA).
+ * Used by middleware.ts on Vercel and by the dev-server plugin in vite.config.ts.
+ */
 
 const BOT_AGENTS =
   /twitterbot|facebookexternalhit|facebot|whatsapp|telegrambot|telegram|linkedinbot|discordbot|slackbot|applebot|googlebot|bingbot|pinterest|embedly|rogerbot|quora|outbrain|W3C_Validator|ia_archiver|semrushbot|ahrefsbot/i;
 
-const RPC_NODES = (Deno.env.get("VITE_STEEM_RPC_NODES") || "https://api.steemit.com")
+const RPC_NODES = (process.env.VITE_STEEM_RPC_NODES || "https://api.steemit.com")
   .split(",")
   .map((n) => n.trim())
   .filter(Boolean);
 
-const SITE_NAME = Deno.env.get("VITE_SITE_NAME") || "Blaze Blogs";
+const SITE_NAME = process.env.VITE_SITE_NAME || "Blaze Blogs";
 // Falls back to the request origin when unset (see `siteUrl` in the handler)
-const SITE_URL = (Deno.env.get("VITE_SITE_URL") || Deno.env.get("SITE_URL") || "").replace(/\/$/, "");
-const OWNER = (Deno.env.get("VITE_OWNER_ACCOUNT") || "blaze.apps").toLowerCase();
+const SITE_URL = (process.env.VITE_SITE_URL || process.env.SITE_URL || "").replace(/\/$/, "");
+const OWNER = (process.env.VITE_OWNER_ACCOUNT || "blaze.apps").toLowerCase();
 const SITE_DESCRIPTION = `The personal blog of @${OWNER} on the Steem blockchain.`;
 // Site logo, served from public/ — made absolute per request in the handler
 const LOGO_PATH = "/logo.png";
@@ -60,18 +64,30 @@ async function rpcRace<T>(method: string, params: unknown): Promise<T | null> {
   }
 }
 
+interface RawPost {
+  title: string;
+  body: string;
+  json_metadata: string;
+}
+
+interface RawAccount {
+  name: string;
+  json_metadata?: string;
+  posting_json_metadata?: string;
+}
+
 async function fetchPost(author: string, permlink: string) {
-  const result = await rpcRace<any>("condenser_api.get_content", [author, permlink]);
+  const result = await rpcRace<RawPost>("condenser_api.get_content", [author, permlink]);
   return result?.title ? result : null;
 }
 
 async function fetchAccount(username: string) {
-  const result = await rpcRace<any[]>("condenser_api.get_accounts", [[username]]);
+  const result = await rpcRace<RawAccount[]>("condenser_api.get_accounts", [[username]]);
   return result?.[0] || null;
 }
 
 
-function parseProfile(raw: any) {
+function parseProfile(raw: RawAccount) {
   let profile: Record<string, string> = {};
   try {
     // posting_json_metadata is more up to date than json_metadata
@@ -129,13 +145,13 @@ function buildHtml(opts: {
 </html>`;
 }
 
-export default async function handler(req: Request, context: Context) {
+export async function ogResponse(req: Request): Promise<Response | null> {
   const ua = req.headers.get("user-agent") || "";
   const url = new URL(req.url);
 
   // Allow ?_og=1 to test without a real crawler UA
   const isBot = BOT_AGENTS.test(ua) || url.searchParams.get("_og") === "1";
-  if (!isBot) return context.next();
+  if (!isBot) return null;
 
   const { pathname } = url;
   const siteUrl = SITE_URL || url.origin;
@@ -227,9 +243,5 @@ export default async function handler(req: Request, context: Context) {
     );
   }
 
-  return context.next();
+  return null;
 }
-
-export const config: Config = {
-  path: ["/", "/about", "/post/*", "/user/*"],
-};

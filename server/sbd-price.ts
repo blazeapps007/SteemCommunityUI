@@ -1,4 +1,4 @@
-import { Config } from 'netlify:edge';
+/** GET /api/sbd-price — SBD/USD from CoinMarketCap (if keyed) or CoinGecko, with a $1 fallback. */
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -50,7 +50,7 @@ async function fetchFromCoinMarketCap(apiKey: string) {
   };
 }
 
-export default async function handler(request: Request) {
+export async function sbdPriceHandler(request: Request): Promise<Response> {
   if (request.method === 'OPTIONS') {
     return new Response('ok', { headers: corsHeaders });
   }
@@ -63,7 +63,7 @@ export default async function handler(request: Request) {
   }
 
   try {
-    const apiKey = Deno.env.get('COINMARKETCAP_API_KEY');
+    const apiKey = process.env.COINMARKETCAP_API_KEY;
     const result = apiKey
       ? await fetchFromCoinMarketCap(apiKey).catch(() => fetchFromCoinGecko())
       : await fetchFromCoinGecko();
@@ -72,7 +72,7 @@ export default async function handler(request: Request) {
       headers: { ...corsHeaders, 'Content-Type': 'application/json' },
       status: 200,
     });
-  } catch (error: any) {
+  } catch (error) {
     console.error('Error fetching SBD price:', error);
     // Return fallback so the UI always gets a usable value
     return new Response(
@@ -81,7 +81,3 @@ export default async function handler(request: Request) {
     );
   }
 }
-
-export const config: Config = {
-  path: '/api/sbd-price',
-};

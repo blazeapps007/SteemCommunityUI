@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { useAppStore } from '@/store/useAppStore';
 import {
@@ -7,7 +7,6 @@ import {
   generateLoginMessage,
   signWithKeychain,
   verifyPostingKey,
-  registerLogin,
 } from '@/services/steem.auth';
 import { storePostingKey } from '@/services/steem.broadcast';
 import { KeyRound, Shield, Loader2, CheckCircle2, AlertCircle } from 'lucide-react';
@@ -17,6 +16,9 @@ import { toast } from 'sonner';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  // Pages such as the Follow button send the visitor here with state.from = where to return
+  const from = (useLocation().state as { from?: unknown } | null)?.from;
+  const returnTo = typeof from === 'string' && from.startsWith('/') && from !== '/login' ? from : '/';
   const { currentUser, login } = useAppStore();
   const [username, setUsername] = useState('');
   const [postingKey, setPostingKey] = useState('');
@@ -27,9 +29,9 @@ export default function LoginPage() {
 
   useEffect(() => {
     if (currentUser) {
-      navigate('/', { replace: true });
+      navigate(returnTo, { replace: true });
     }
-  }, [currentUser, navigate]);
+  }, [currentUser, navigate, returnTo]);
 
   useEffect(() => {
     // Keychain may inject after page load, check with a delay
@@ -74,17 +76,14 @@ export default function LoginPage() {
         }
       }
 
-      // Register login in Supabase and get JWT
-      const jwt = await registerLogin(trimmedUsername);
-
       // Store posting key in session for direct broadcasting
       if (!useKeychain) {
         storePostingKey(postingKey.trim());
       }
 
-      login(trimmedUsername, useKeychain ? 'keychain' : 'posting_key', jwt);
+      login(trimmedUsername, useKeychain ? 'keychain' : 'posting_key');
       toast.success(`Welcome, @${trimmedUsername}!`);
-      navigate('/', { replace: true });
+      navigate(returnTo, { replace: true });
     } catch (err: any) {
       console.error('Login error:', err);
       setError(err.message || 'Login failed. Please try again.');

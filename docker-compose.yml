@@ -3,8 +3,8 @@ services:
     build: .
     ports:
       - "8888:8888"
-    # Copy sample-env to .env and fill it in; Supabase + JWT_SECRET are needed for
-    # sign-in, bookmarks and drafts. Without .env the blog still works read-only.
+    # Optional: copy sample-env to .env to override the defaults (site name, RPC nodes,
+    # CoinMarketCap key…). Without it the site runs with the built-in defaults.
     env_file:
       - path: .env
         required: false

@@ -6,6 +6,7 @@ import { fetchAccounts, fetchFollowCount, type SteemProfile } from '@/services/s
 import { fetchAccountPosts } from '@/services/steem.posts';
 import { useAppStore } from '@/store/useAppStore';
 import { FollowListDialog } from '@/components/FollowListDialog';
+import { FollowButton } from '@/components/FollowButton';
 import type { Post } from '@/services/api.interface';
 import { Calendar, Zap, MapPin, Globe, Users } from 'lucide-react';
 
@@ -124,9 +125,13 @@ export default function ProfilePage() {
             </span>
           </div>
 
-          <button className="px-6 py-2 rounded-lg bg-primary text-primary-foreground text-sm font-medium hover:opacity-90 transition-opacity">
-            Follow
-          </button>
+          {username && (
+            <FollowButton
+              account={username}
+              className="px-6"
+              onChange={(d) => setFollowCount((fc) => (fc ? { ...fc, follower_count: Math.max(0, fc.follower_count + d) } : fc))}
+            />
+          )}
         </div>
 
         {username && (
