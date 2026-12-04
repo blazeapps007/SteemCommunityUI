@@ -5,9 +5,8 @@ import { ArticleCard } from '@/components/ArticleCard';
 import { FollowListDialog } from '@/components/FollowListDialog';
 import { siteConfig, frontendProfileUrl, frontendCommunityUrl } from '@/config/site';
 import { getAvatarUrl } from '@/services/avatar';
-import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
+import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useBlogTags, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
 import { FollowButton } from '@/components/FollowButton';
-import { topTags } from '@/services/steem.posts';
 import {
   Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
 } from 'lucide-react';
@@ -32,7 +31,7 @@ export default function AboutPage() {
   const [allCommented, setAllCommented] = useState(false);
 
   const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
-  const tags = useMemo(() => topTags(archive ?? [], 16), [archive]);
+  const tags = useBlogTags(16);
   const recent = ownPosts.slice(0, 3);
 
   if (isLoading) {

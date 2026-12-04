@@ -7,6 +7,7 @@ import { getAvatarUrl } from './avatar';
 import type { Post } from './api.interface';
 import { searchByChainId } from '@/lib/chainIdSearch';
 import { fetchBlogIndexPage, type BlogIndexPage } from '@/lib/blogIndex';
+import { countTags, extractTags, type TagCount } from '@/lib/tags';
 
 /** Raw post from bridge.get_account_posts / condenser_api.get_content */
 interface SteemRankedPost {
@@ -49,12 +50,6 @@ function extractImage(post: SteemRankedPost, meta: PostMeta): string {
   }
   const imgMatch = post.body.match(/https?:\/\/[^\s")<]+\.(?:jpg|jpeg|png|gif|webp)/i);
   return imgMatch ? imgMatch[0] : 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600';
-}
-
-function extractTags(meta: PostMeta): string[] {
-  // Drop community IDs (hive-123456) — they're categories, not topics
-  const tags = Array.isArray(meta.tags) ? meta.tags : [];
-  return [...new Set(tags.filter(t => typeof t === 'string' && t && !/^hive-\d+$/.test(t)).map(t => t.toLowerCase()))];
 }
 
 interface PostMeta {
@@ -537,16 +532,25 @@ export async function fetchBlogPostsByTag(tag: string): Promise<Post[]> {
 }
 
 /** Most-used tags across the owner's own (non-resteemed) posts. */
-export function topTags(posts: Post[], limit = 10): { tag: string; count: number }[] {
-  const counts = new Map<string, number>();
-  for (const p of posts) {
-    if (p.rebloggedBy) continue;
-    for (const t of p.tags) counts.set(t, (counts.get(t) || 0) + 1);
+export function topTags(posts: Post[], limit = 10): TagCount[] {
+  return countTags(posts.filter(p => !p.rebloggedBy).map(p => p.tags)).slice(0, limit);
+}
+
+/**
+ * Every topic on the owner's own posts with its count, most used first. Read from /api/tags (counted
+ * on the server and cached at the CDN); without that API, counted here from the blog archive.
+ */
+export async function fetchBlogTags(): Promise<TagCount[]> {
+  try {
+    const res = await fetch('/api/tags');
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      const { tags } = (await res.json()) as { tags: TagCount[] };
+      if (Array.isArray(tags)) return tags;
+    }
+  } catch {
+    /* fall through to the archive */
   }
-  return [...counts.entries()]
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, limit)
-    .map(([tag, count]) => ({ tag, count }));
+  return topTags(await fetchBlogArchive(), Infinity);
 }
 
 /** Top-level posts authored by any account (used by /user/:username). */

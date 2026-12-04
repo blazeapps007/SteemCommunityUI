@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { siteConfig } from '@/config/site';
 import { fetchAccounts, fetchFollowCount } from '@/services/steem.accounts';
-import { fetchBlogArchive, fetchOwnComments, topTags } from '@/services/steem.posts';
+import { fetchBlogArchive, fetchBlogTags, fetchOwnComments } from '@/services/steem.posts';
 import { fetchSubscribedCommunities } from '@/services/steem.community';
 
 const STALE = 10 * 60 * 1000;
@@ -44,9 +44,14 @@ export function useBlogArchive() {
 }
 
 /** Most-used tags on the owner's own posts. Falls back to [] while loading. */
+/** The owner's most used topics (from /api/tags, cached at the CDN) */
 export function useBlogTags(limit = 10) {
-  const { data } = useBlogArchive();
-  return data ? topTags(data, limit) : [];
+  const { data } = useQuery({
+    queryKey: ['blog-tags', siteConfig.ownerAccount],
+    queryFn: fetchBlogTags,
+    staleTime: STALE,
+  });
+  return useMemo(() => (data ?? []).slice(0, limit), [data, limit]);
 }
 
 export function useCommunities(account: string | null | undefined = siteConfig.ownerAccount) {

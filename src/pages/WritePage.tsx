@@ -4,6 +4,7 @@ import { Layout } from '@/components/Layout';
 import { useAppStore } from '@/store/useAppStore';
 import { siteConfig, isOwner } from '@/config/site';
 import { useCommunities } from '@/hooks/useOwner';
+import { CommunityPicker } from '@/components/CommunityPicker';
 import {
   broadcastCommentWithKey,
   broadcastCommentWithKeychain,
@@ -424,23 +425,13 @@ export default function WritePage() {
               {/* Destination: own blog or one of the owner's communities */}
               <div className="space-y-1.5">
                 <label htmlFor="post-destination" className="text-xs font-medium text-foreground">Post to</label>
-                <select
+                <CommunityPicker
                   id="post-destination"
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
-                  className="w-full rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-primary"
-                >
-                  <option value="">My blog (no community)</option>
-                  {communities.length > 0 && (
-                    <optgroup label="Communities">
-                      {communities.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.title}{c.role !== 'guest' ? ` · ${c.role}` : ''}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
+                  onChange={setDestination}
+                  communities={communities}
+                  loading={communitiesLoading}
+                />
                 <p className="text-[11px] text-muted-foreground">
                   {communitiesLoading
                     ? 'Loading your communities…'

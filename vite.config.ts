@@ -10,6 +10,7 @@ import path from "path";
 const API_ROUTES: Record<string, [module: string, handler: string]> = {
   "/api/blog": ["/server/blog.ts", "blogHandler"],
   "/api/post-ids": ["/server/post-ids.ts", "postIdsHandler"],
+  "/api/tags": ["/server/tags.ts", "tagsHandler"],
   "/api/sbd-price": ["/server/sbd-price.ts", "sbdPriceHandler"],
   "/api/notifications": ["/server/notifications.ts", "notificationsHandler"],
   "/api/notifications/count": ["/server/notifications.ts", "notificationsHandler"],

@@ -2,7 +2,7 @@ import type { ApiService, Post, Comment, User, Tag, Notification } from './api.i
 import { isSpamAccount } from '@/lib/spam';
 import { steemRpc } from './steem.rpc';
 import { fetchAccounts, fetchFollowCount } from './steem.accounts';
-import { fetchBlogPage, fetchPost, fetchAccountPosts, fetchBlogArchive, fetchBlogPostsByTag, topTags } from './steem.posts';
+import { fetchBlogPage, fetchPost, fetchAccountPosts, fetchBlogPostsByTag, fetchBlogTags } from './steem.posts';
 import { fetchComments } from './steem.comments';
 import { getAvatarUrl } from './avatar';
 
@@ -191,8 +191,8 @@ export const steemApi: ApiService = {
   },
 
   async getTags(): Promise<Tag[]> {
-    const archive = await fetchBlogArchive();
-    return topTags(archive, 20).map(({ tag, count }) => ({ name: tag, postCount: count, trending: false }));
+    const tags = await fetchBlogTags();
+    return tags.slice(0, 20).map(({ tag, count }) => ({ name: tag, postCount: count, trending: false }));
   },
 
   async getNotifications(username?: string): Promise<Notification[]> {

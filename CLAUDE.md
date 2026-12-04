@@ -28,7 +28,8 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 - `/` is the owner's blog, including resteems, read from the chain's blog index (`condenser_api.get_blog_entries`, each entry loaded with `bridge.get_post`; `src/lib/blogIndex.ts`). The browser gets it from `/api/blog` (`server/blog.ts`, cached at the CDN) and falls back to running the same code itself when that API isn't served. The "My Posts" and "Comments" tabs page through `bridge.get_account_posts` (sort `posts` / `comments`) with a `start_author`/`start_permlink` cursor; the blog pages by entry id.
 - `/about` ("About Me") shows the owner's profile, stats, top tags, the communities they belong to, and their recent posts. `/community/*` redirects there.
 - Anyone can sign in to vote, comment and bookmark. Only the owner sees Write, and `/write` refuses everyone else (`isOwner()`). The Write page posts either to the owner's blog (parent_permlink = first tag) or into a chosen community they subscribe to (parent_permlink = the `hive-…` id, which is also prepended to tags).
-- Tags, the sidebar Topics and the navbar search use `fetchBlogArchive()`. It is a once-per-page-load fetch of every own post (sort `posts`) plus the resteems from sort `blog`, exposed through the React Query hooks in `src/hooks/useOwner.ts`. Tag pages and topic counts exclude resteems.
+- Topic lists (sidebar, home, About) use `useBlogTags` → `fetchBlogTags()` → `/api/tags` (`server/tags.ts`), which counts tags over every own post on the server and is cached at the CDN (10 min fresh, stale-while-revalidate) and in memory. Tag extraction and counting are shared in `src/lib/tags.ts`; without the API the browser counts from the archive.
+- Tag pages and the navbar search use `fetchBlogArchive()`. It is a once-per-page-load fetch of every own post (sort `posts`) plus the resteems from sort `blog`, exposed through the React Query hooks in `src/hooks/useOwner.ts`. Tag pages and topic counts exclude resteems.
 - The home "Comments" tab (`?tab=comments`, sort `comments`, `CommentCard`) lists the owner's comments. A comment's URL (`/post/author/permlink` with depth > 0) opens its root post, loads the thread deep enough to reach it, and highlights and scrolls to it (`focusId` on `CommentThread`).
 - About's communities come from `useCommunityActivity()`: subscriptions plus the owner's posts (archive) and comments (`fetchOwnComments`), grouped into run (owner/admin/mod), publish (has posts), comment (comments only) and subscribed, ordered by posts, then comments, then latest activity.
 - Spam: accounts in `src/lib/spam.ts` (`SPAM_ACCOUNTS`) are hidden although they stay on chain. Their comments and the replies under them are dropped in `fetchRepliesRecursive`, notifications from them are dropped, links to their posts or comments show "Post not found", and `server/og.ts` gives crawlers the generic site preview. Chain reply counts (`children`) still include them.
@@ -44,13 +45,14 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 2. **Server code** (`server/`): Web-standard `(Request) => Response` handlers that read env from `process.env`.
    - `post-ids.ts`: `/api/post-ids?permlinks=a,b`, chain ids of the owner's posts (≤ 50 per call).
    - `rpc.ts`: shared Steem RPC (all nodes at once) and `OWNER` for the handlers.
+   - `tags.ts`: `/api/tags`, every topic on the owner's posts with its count.
    - `blog.ts`: `/api/blog?start=<entry id>&limit=<n>`, one page of the owner's blog from the chain index (owner only, limit ≤ 50).
    - `sbd-price.ts`: SBD/USD from CoinMarketCap when `COINMARKETCAP_API_KEY` is set, otherwise CoinGecko, with a $1 fallback.
    - `notifications.ts`: proxies SteemWorld SDS (`sds.steemworld.org`).
    - `og.ts`: returns an OG/Twitter meta page for crawlers on `/`, `/about`, `/post/*` and `/user/*`, and `null` for everyone else.
 
 The same server code runs in two places:
-- **On Vercel:** `api/blog.ts`, `api/post-ids.ts`, `api/sbd-price.ts`, `api/notifications.ts` and `api/notifications/count.ts` are Vercel Functions (`export default { fetch }`). `middleware.ts` is Routing Middleware: it calls `ogResponse` and falls through with `next()` from `@vercel/functions`. `vercel.json` adds the SPA fallback rewrite, excluding `/api/`.
+- **On Vercel:** `api/blog.ts`, `api/post-ids.ts`, `api/tags.ts`, `api/sbd-price.ts`, `api/notifications.ts` and `api/notifications/count.ts` are Vercel Functions (`export default { fetch }`). `middleware.ts` is Routing Middleware: it calls `ogResponse` and falls through with `next()` from `@vercel/functions`. `vercel.json` adds the SPA fallback rewrite, excluding `/api/`.
 - **Locally:** the `vercelDev()` plugin in `vite.config.ts` serves the same routes from the dev server through `ssrLoadModule`. It also loads `.env` into `process.env`. Its `API_ROUTES` table and `OG_PATHS` must match `api/` and the middleware matcher. Inside `api/` and `middleware.ts`, import `server/` modules with a `.js` extension.
 
 ### Services layer (`src/services/`)
