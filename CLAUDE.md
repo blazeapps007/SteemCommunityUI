@@ -25,7 +25,7 @@ Typecheck the server side (`server/`, `api/`, `middleware.ts`) with `npx tsc -p 
 A personal blog for one Steem account (the `main` branch, for `@blaze.apps`; the earlier World of Xpilar scaffold lives on `WorldofXpilar`). It was forked from a community app (branch `SteemDevUi`), with forums, polls, wallet and the members list removed. It reads and writes the Steem blockchain directly from the browser and is deployed on Vercel. There is no database: bookmarks and drafts live in the browser's localStorage.
 
 How the app is scoped to the owner account (`siteConfig.ownerAccount`):
-- `/` is the owner's blog, including resteems (`bridge.get_account_posts`, sort `blog`). The "My Posts" tab uses sort `posts`. Pages load from the chain with a `start_author`/`start_permlink` cursor as you scroll.
+- `/` is the owner's blog, including resteems, read from the chain's blog index (`condenser_api.get_blog_entries`, each entry loaded with `bridge.get_post`; `src/lib/blogIndex.ts`). The browser gets it from `/api/blog` (`server/blog.ts`, cached at the CDN) and falls back to running the same code itself when that API isn't served. The "My Posts" and "Comments" tabs page through `bridge.get_account_posts` (sort `posts` / `comments`) with a `start_author`/`start_permlink` cursor; the blog pages by entry id.
 - `/about` ("About Me") shows the owner's profile, stats, top tags, the communities they belong to, and their recent posts. `/community/*` redirects there.
 - Anyone can sign in to vote, comment and bookmark. Only the owner sees Write, and `/write` refuses everyone else (`isOwner()`). The Write page posts either to the owner's blog (parent_permlink = first tag) or into a chosen community they subscribe to (parent_permlink = the `hive-…` id, which is also prepended to tags).
 - Tags, the sidebar Topics and the navbar search use `fetchBlogArchive()`. It is a once-per-page-load fetch of every own post (sort `posts`) plus the resteems from sort `blog`, exposed through the React Query hooks in `src/hooks/useOwner.ts`. Tag pages and topic counts exclude resteems.
@@ -34,7 +34,7 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 - Spam: accounts in `src/lib/spam.ts` (`SPAM_ACCOUNTS`) are hidden although they stay on chain. Their comments and the replies under them are dropped in `fetchRepliesRecursive`, notifications from them are dropped, links to their posts or comments show "Post not found", and `server/og.ts` gives crawlers the generic site preview. Chain reply counts (`children`) still include them.
 - Short-form "spark-…" posts have no title. `mapPost` uses the start of the body as the title.
 - Short links: `/p/<chain id>` (`/p/:postId` route). The id is the chain's comment id (`condenser_api.get_content` `id`, which becomes `Post.postId`), not bridge's `post_id`. Only the owner's own top-level posts get one (`Post.shortLink`, set in `fetchPost`). No API looks a post up by chain id, so `resolveShortId` takes the owner's posts from `condenser_api.get_blog_entries` (oldest first) and runs `searchByChainId` (`src/lib/chainIdSearch.ts`). That is a k-ary search over the posts, relying on chain ids being assigned in creation order. Results are cached in localStorage (`blaze_short_links`). `server/og.ts` runs the same search for crawlers. Feed cards come from bridge, which carries no chain id, so they link to `/post/author/permlink`; `ArticlePage` then swaps the address for the short link.
-- The bridge `blog` listing (`bridge.get_account_posts` sort `blog`) skips some of the owner's posts; `get_blog_entries` is complete. Use the chain index when completeness matters.
+- The bridge `blog` listing (`bridge.get_account_posts` sort `blog`) is missing many community posts (hivemind's feed cache: 150 of the owner's 394 posts). It still has every resteem, which is all the archive takes from it. `get_blog_entries` is complete; use the chain index when completeness matters.
 
 **Stack:** React 18, Vite 5 (SWC), TypeScript, shadcn/ui (Radix), Tailwind, TanStack Query v5, Zustand, React Router v6, react-hook-form + Zod. The `@/` alias points to `src/`.
 
@@ -42,12 +42,13 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 
 1. **Browser SPA** (`src/`): all Steem RPC reads and transaction signing happen here.
 2. **Server code** (`server/`): Web-standard `(Request) => Response` handlers that read env from `process.env`.
+   - `blog.ts`: `/api/blog?start=<entry id>&limit=<n>`, one page of the owner's blog from the chain index (owner only, limit ≤ 50).
    - `sbd-price.ts`: SBD/USD from CoinMarketCap when `COINMARKETCAP_API_KEY` is set, otherwise CoinGecko, with a $1 fallback.
    - `notifications.ts`: proxies SteemWorld SDS (`sds.steemworld.org`).
    - `og.ts`: returns an OG/Twitter meta page for crawlers on `/`, `/about`, `/post/*` and `/user/*`, and `null` for everyone else.
 
 The same server code runs in two places:
-- **On Vercel:** `api/sbd-price.ts`, `api/notifications.ts` and `api/notifications/count.ts` are Vercel Functions (`export default { fetch }`). `middleware.ts` is Routing Middleware: it calls `ogResponse` and falls through with `next()` from `@vercel/functions`. `vercel.json` adds the SPA fallback rewrite, excluding `/api/`.
+- **On Vercel:** `api/blog.ts`, `api/sbd-price.ts`, `api/notifications.ts` and `api/notifications/count.ts` are Vercel Functions (`export default { fetch }`). `middleware.ts` is Routing Middleware: it calls `ogResponse` and falls through with `next()` from `@vercel/functions`. `vercel.json` adds the SPA fallback rewrite, excluding `/api/`.
 - **Locally:** the `vercelDev()` plugin in `vite.config.ts` serves the same routes from the dev server through `ssrLoadModule`. It also loads `.env` into `process.env`. Its `API_ROUTES` table and `OG_PATHS` must match `api/` and the middleware matcher. Inside `api/` and `middleware.ts`, import `server/` modules with a `.js` extension.
 
 ### Services layer (`src/services/`)

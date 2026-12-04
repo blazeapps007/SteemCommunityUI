@@ -6,6 +6,7 @@ import { stripFooter } from '@/lib/postFooter';
 import { getAvatarUrl } from './avatar';
 import type { Post } from './api.interface';
 import { searchByChainId } from '@/lib/chainIdSearch';
+import { fetchBlogIndexPage, type BlogIndexPage } from '@/lib/blogIndex';
 
 /** Raw post from bridge.get_account_posts / condenser_api.get_content */
 interface SteemRankedPost {
@@ -229,31 +230,72 @@ export async function fetchPost(author: string, permlink: string, observer?: str
  */
 export type BlogSort = 'blog' | 'posts' | 'comments';
 
+/** A post reference; also where a bridge listing continues */
 export interface BlogCursor {
   author: string;
   permlink: string;
 }
 
+/** Bridge listings continue from a post; the owner's blog (chain index) from an entry id */
+export type FeedCursor = BlogCursor | { entryId: number };
+
 export interface BlogPage {
   posts: Post[];
   /** Pass back to fetch the next page; null when the blog is exhausted. */
-  next: BlogCursor | null;
+  next: FeedCursor | null;
 }
 
 /** bridge.get_account_posts rejects limits above 100 */
 const BRIDGE_MAX_LIMIT = 100;
 
 /**
- * Fetch one page of an account's blog via bridge.get_account_posts.
- * The bridge returns the start entry again as the first item of the next page, so one
- * extra row is requested and the duplicate dropped.
+ * One page of the owner's blog (`blog`), own posts (`posts`) or comments (`comments`).
+ *
+ * The owner's blog comes from the chain's blog index (/api/blog, or the same code in the browser
+ * when that API isn't served), because bridge's `blog` listing misses many community posts.
+ * Everything else pages through bridge.get_account_posts.
  */
 export async function fetchBlogPage(
   sort: BlogSort = 'blog',
   limit = 20,
   observer?: string | null,
-  start?: BlogCursor | null,
+  start?: FeedCursor | null,
   account: string = siteConfig.ownerAccount,
+): Promise<BlogPage> {
+  if (sort === 'blog' && account === siteConfig.ownerAccount && !(start && 'author' in start)) {
+    return fetchOwnerBlogPage(limit, observer, start && 'entryId' in start ? start.entryId : null);
+  }
+  return fetchBridgePage(sort, limit, observer, start && 'author' in start ? start : null, account);
+}
+
+async function fetchOwnerBlogPage(limit: number, observer: string | null | undefined, start: number | null): Promise<BlogPage> {
+  const loadIndex = async (): Promise<BlogIndexPage<SteemRankedPost>> => {
+    try {
+      const qs = new URLSearchParams({ limit: String(limit) });
+      if (start != null) qs.set('start', String(start));
+      const res = await fetch(`/api/blog?${qs}`);
+      // Without the API (e.g. `vite preview`) the SPA fallback answers with HTML
+      if (!res.ok || !res.headers.get('content-type')?.includes('application/json')) throw new Error('no /api/blog');
+      return await res.json();
+    } catch {
+      return fetchBlogIndexPage<SteemRankedPost>((m, p) => steemRpc(m, p as Record<string, unknown> | unknown[]), siteConfig.ownerAccount, start, limit);
+    }
+  };
+  const [page, sbdToUsd] = await Promise.all([loadIndex(), fetchSbdPrice()]);
+  const posts = await enrichPostsWithProfiles(page.posts.map(r => mapPost(r, sbdToUsd, observer ?? undefined)));
+  return { posts, next: page.next == null ? null : { entryId: page.next } };
+}
+
+/**
+ * One page of a bridge.get_account_posts listing. The bridge returns the start entry again as
+ * the first item of the next page, so one extra row is requested and the duplicate dropped.
+ */
+async function fetchBridgePage(
+  sort: BlogSort,
+  limit: number,
+  observer: string | null | undefined,
+  start: BlogCursor | null,
+  account: string,
 ): Promise<BlogPage> {
   const params: Record<string, unknown> = {
     sort,
@@ -290,13 +332,14 @@ const ARCHIVE_MAX_PAGES = 5;
 const OWN_POSTS_MAX_PAGES = 50;
 let archivePromise: Promise<Post[]> | null = null;
 
+/** Pages through a bridge listing (for `blog`, only its resteems are used: it has all of those) */
 async function collectPages(sort: BlogSort, maxPages: number): Promise<Post[]> {
   const all: Post[] = [];
   let cursor: BlogCursor | null = null;
   for (let i = 0; i < maxPages; i++) {
-    const page = await fetchBlogPage(sort, ARCHIVE_PAGE_SIZE, null, cursor);
+    const page = await fetchBridgePage(sort, ARCHIVE_PAGE_SIZE, null, cursor, siteConfig.ownerAccount);
     all.push(...page.posts);
-    if (!page.next) break;
+    if (!page.next || !('author' in page.next)) break;
     cursor = page.next;
   }
   return all;

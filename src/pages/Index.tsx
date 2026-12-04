@@ -6,7 +6,7 @@ import { CommentCard } from "@/components/CommentCard";
 import { ArticleCardSkeleton } from "@/components/ArticleCardSkeleton";
 import type { Post } from "@/services/api.interface";
 import { BookOpen, PenLine, MessageSquareReply, ChevronRight, Hash, MapPin, Globe, Users } from "lucide-react";
-import { fetchBlogPage, type BlogCursor, type BlogSort } from "@/services/steem.posts";
+import { fetchBlogPage, type FeedCursor, type BlogSort } from "@/services/steem.posts";
 import { useAppStore } from "@/store/useAppStore";
 import { siteConfig } from "@/config/site";
 import { getAvatarUrl } from "@/services/avatar";
@@ -32,7 +32,7 @@ export default function HomePage() {
   const tags = useBlogTags(8);
 
   const [posts, setPosts] = useState<Post[]>([]);
-  const [cursor, setCursor] = useState<BlogCursor | null>(null);
+  const [cursor, setCursor] = useState<FeedCursor | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(false);

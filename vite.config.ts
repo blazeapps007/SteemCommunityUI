@@ -8,6 +8,7 @@ import path from "path";
  * server/; this table must match api/ and middleware.ts's matcher.
  */
 const API_ROUTES: Record<string, [module: string, handler: string]> = {
+  "/api/blog": ["/server/blog.ts", "blogHandler"],
   "/api/sbd-price": ["/server/sbd-price.ts", "sbdPriceHandler"],
   "/api/notifications": ["/server/notifications.ts", "notificationsHandler"],
   "/api/notifications/count": ["/server/notifications.ts", "notificationsHandler"],
