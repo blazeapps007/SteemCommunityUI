@@ -11,6 +11,26 @@ import { useToast } from '@/hooks/use-toast';
 import { Link } from 'react-router-dom';
 import { siteConfig, isOwner } from '@/config/site';
 import { withFooter } from '@/lib/postFooter';
+import { BeneficiariesToggle } from './BeneficiariesEditor';
+import { resolveBeneficiaries } from '@/services/beneficiaries';
+import type { Beneficiary, BeneficiaryInput } from '@/lib/beneficiaries';
+
+/**
+ * Validates a comment's beneficiary rows (looking the accounts up) before anything is shown or signed.
+ * Returns the chain-ready list, or null after telling the user what's wrong.
+ */
+async function checkBeneficiaries(
+  rows: BeneficiaryInput[],
+  author: string,
+  toast: ReturnType<typeof useToast>['toast'],
+): Promise<Beneficiary[] | null> {
+  try {
+    return await resolveBeneficiaries(rows, author);
+  } catch (err) {
+    toast({ title: 'Check the beneficiaries', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    return null;
+  }
+}
 
 /** The owner's comments carry the site's footer (hidden origin note + "View on …" link); visitors' don't */
 function commentBody(text: string, author: string, permlink: string): string {
@@ -31,6 +51,7 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
   // Comments load after the post, so pick them up when the prop changes
   useEffect(() => { setComments(initialComments); }, [initialComments]);
   const [newComment, setNewComment] = useState('');
+  const [beneficiaryRows, setBeneficiaryRows] = useState<BeneficiaryInput[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const currentUser = useAppStore(s => s.currentUser);
   const { toast } = useToast();
@@ -40,6 +61,12 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
 
   const handleSubmit = async () => {
     if (!newComment.trim() || !currentUser || submitting) return;
+    setSubmitting(true);
+    const beneficiaries = await checkBeneficiaries(beneficiaryRows, currentUser.username, toast);
+    if (!beneficiaries) {
+      setSubmitting(false);
+      return;
+    }
 
     const permlink = `re-${parentPermlink}-${Date.now()}`.slice(0, 255);
 
@@ -58,7 +85,6 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
 
     setComments(c => [...c, optimistic]);
     setNewComment('');
-    setSubmitting(true);
 
     const params = {
       parentAuthor,
@@ -68,6 +94,7 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
       title: '',
       body: commentBody(newComment, currentUser.username, permlink),
       jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
+      beneficiaries,
     };
 
     try {
@@ -80,6 +107,7 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
         await broadcastCommentWithKeychain(params);
       }
       setComments(c => c.map(cc => cc.id === optimistic.id ? { ...cc, pending: false } : cc));
+      setBeneficiaryRows([]);
       toast({ title: 'Comment posted' });
     } catch (err: any) {
       setComments(c => c.filter(cc => cc.id !== optimistic.id));
@@ -97,20 +125,25 @@ export function CommentThread({ postId, comments: initialComments, focusId }: Co
 
       <div className="flex gap-3">
         {currentUser && <img src={currentUser.avatar} alt="" className="h-8 w-8 rounded-full mt-1" />}
-        <div className="flex-1 flex gap-2">
-          <textarea
-            value={newComment}
-            onChange={(e) => setNewComment(e.target.value)}
-            placeholder="Share your thoughts..."
-            className="flex-1 px-4 py-3 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none text-sm min-h-[80px]"
-          />
-          <button
-            onClick={handleSubmit}
-            disabled={!newComment.trim() || submitting}
-            className="self-end p-3 rounded-lg bg-primary text-primary-foreground disabled:opacity-50 hover:opacity-90 transition-opacity"
-          >
-            {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </button>
+        <div className="flex-1 min-w-0 space-y-2">
+          <div className="flex gap-2">
+            <textarea
+              value={newComment}
+              onChange={(e) => setNewComment(e.target.value)}
+              placeholder="Share your thoughts..."
+              className="flex-1 px-4 py-3 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none text-sm min-h-[80px]"
+            />
+            <button
+              onClick={handleSubmit}
+              disabled={!newComment.trim() || submitting}
+              className="self-end p-3 rounded-lg bg-primary text-primary-foreground disabled:opacity-50 hover:opacity-90 transition-opacity"
+            >
+              {submitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </button>
+          </div>
+          {currentUser && (
+            <BeneficiariesToggle value={beneficiaryRows} onChange={setBeneficiaryRows} author={currentUser.username} />
+          )}
         </div>
       </div>
 
@@ -129,6 +162,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
   const [loading, setLoading] = useState(false);
   const [showReply, setShowReply] = useState(false);
   const [replyBody, setReplyBody] = useState('');
+  const [replyBeneficiaries, setReplyBeneficiaries] = useState<BeneficiaryInput[]>([]);
   const [submittingReply, setSubmittingReply] = useState(false);
   const currentUser = useAppStore(s => s.currentUser);
   const { toast } = useToast();
@@ -150,6 +184,12 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
 
   const handleReplySubmit = async () => {
     if (!replyBody.trim() || !currentUser || submittingReply) return;
+    setSubmittingReply(true);
+    const beneficiaries = await checkBeneficiaries(replyBeneficiaries, currentUser.username, toast);
+    if (!beneficiaries) {
+      setSubmittingReply(false);
+      return;
+    }
 
     const permlink = `re-${commentPermlink}-${Date.now()}`.slice(0, 255);
 
@@ -166,7 +206,6 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
     setLoadedReplies([...currentReplies, optimistic]);
     setReplyBody('');
     setShowReply(false);
-    setSubmittingReply(true);
 
     const params = {
       parentAuthor: commentAuthor,
@@ -176,6 +215,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
       title: '',
       body: commentBody(replyBody, currentUser.username, permlink),
       jsonMetadata: JSON.stringify({ app: 'blazeui/1.0' }),
+      beneficiaries,
     };
 
     try {
@@ -188,6 +228,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
         await broadcastCommentWithKeychain(params);
       }
       setLoadedReplies(r => (r ?? []).map(c => c.id === optimistic.id ? { ...c, pending: false } : c));
+      setReplyBeneficiaries([]);
       toast({ title: 'Reply posted' });
     } catch (err: any) {
       setLoadedReplies(r => (r ?? []).filter(c => c.id !== optimistic.id));
@@ -246,22 +287,25 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
               </button>
             )}
           </div>
-          {showReply && (
-            <div className="flex gap-2 pt-2">
-              <textarea
-                value={replyBody}
-                onChange={e => setReplyBody(e.target.value)}
-                placeholder={`Reply to ${comment.author.displayName}...`}
-                className="flex-1 px-3 py-2 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none text-sm min-h-[64px]"
-                autoFocus
-              />
-              <button
-                onClick={handleReplySubmit}
-                disabled={!replyBody.trim() || submittingReply}
-                className="self-end p-2.5 rounded-lg bg-primary text-primary-foreground disabled:opacity-50 hover:opacity-90 transition-opacity"
-              >
-                {submittingReply ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-              </button>
+          {showReply && currentUser && (
+            <div className="pt-2 space-y-2">
+              <div className="flex gap-2">
+                <textarea
+                  value={replyBody}
+                  onChange={e => setReplyBody(e.target.value)}
+                  placeholder={`Reply to ${comment.author.displayName}...`}
+                  className="flex-1 px-3 py-2 rounded-lg bg-muted border border-border text-foreground placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-none text-sm min-h-[64px]"
+                  autoFocus
+                />
+                <button
+                  onClick={handleReplySubmit}
+                  disabled={!replyBody.trim() || submittingReply}
+                  className="self-end p-2.5 rounded-lg bg-primary text-primary-foreground disabled:opacity-50 hover:opacity-90 transition-opacity"
+                >
+                  {submittingReply ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+                </button>
+              </div>
+              <BeneficiariesToggle value={replyBeneficiaries} onChange={setReplyBeneficiaries} author={currentUser.username} />
             </div>
           )}
         </div>

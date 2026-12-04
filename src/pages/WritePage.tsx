@@ -5,6 +5,9 @@ import { useAppStore } from '@/store/useAppStore';
 import { siteConfig, isOwner } from '@/config/site';
 import { useCommunities } from '@/hooks/useOwner';
 import { CommunityPicker } from '@/components/CommunityPicker';
+import { BeneficiariesEditor } from '@/components/BeneficiariesEditor';
+import { resolveBeneficiaries } from '@/services/beneficiaries';
+import type { BeneficiaryInput } from '@/lib/beneficiaries';
 import {
   broadcastCommentWithKey,
   broadcastCommentWithKeychain,
@@ -39,6 +42,7 @@ export default function WritePage() {
   const [body, setBody] = useState('');
   const [tagInput, setTagInput] = useState('');
   const [tags, setTags] = useState<string[]>([]);
+  const [beneficiaryRows, setBeneficiaryRows] = useState<BeneficiaryInput[]>([]);
   const [publishing, setPublishing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [draftId, setDraftId] = useState<string | null>(null);
@@ -112,16 +116,17 @@ export default function WritePage() {
       // Hidden "originally created on" note and a "View on Blaze Blogs" link to this post
       body: withFooter(body, { siteName: siteConfig.name, siteUrl: siteConfig.siteUrl, author: currentUser.username, permlink }),
       jsonMetadata,
-      beneficiaries: [] as { account: string; weight: number }[],
     };
 
     try {
+      // Checked (accounts looked up) before anything is signed
+      const beneficiaries = await resolveBeneficiaries(beneficiaryRows, currentUser.username);
       if (currentUser.loginMethod === 'keychain') {
-        await broadcastCommentWithKeychain(broadcastParams);
+        await broadcastCommentWithKeychain({ ...broadcastParams, beneficiaries });
       } else {
         const wif = getStoredPostingKey();
         if (!wif) throw new Error('Posting key not found. Please log in again.');
-        await broadcastCommentWithKey({ ...broadcastParams, wif });
+        await broadcastCommentWithKey({ ...broadcastParams, beneficiaries, wif });
       }
       toast.success('Post published successfully!');
       navigate(`/post/${currentUser.username}/${permlink}`);
@@ -478,6 +483,17 @@ export default function WritePage() {
                     ))}
                   </div>
                 )}
+              </div>
+
+              {/* Beneficiaries: accounts that get a share of this post's author rewards */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-medium text-foreground">Beneficiaries</label>
+                <BeneficiariesEditor
+                  value={beneficiaryRows}
+                  onChange={setBeneficiaryRows}
+                  author={currentUser?.username}
+                />
+                <p className="text-[11px] text-muted-foreground">Optional. Share of the author rewards, set when the post is published.</p>
               </div>
             </div>
 

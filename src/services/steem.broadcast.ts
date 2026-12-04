@@ -66,6 +66,19 @@ function writeString(buf: number[], str: string) {
   for (const b of encoded) buf.push(b);
 }
 
+/** An asset like "1000000.000 SBD": int64 amount in its smallest unit, uint8 precision, 7-byte symbol */
+function writeAsset(buf: number[], asset: string) {
+  const [amountText, symbol] = asset.trim().split(/\s+/);
+  const precision = (amountText.split('.')[1] ?? '').length;
+  let amount = BigInt(amountText.replace('.', ''));
+  for (let i = 0; i < 8; i++) {
+    buf.push(Number(amount & BigInt(0xff)));
+    amount >>= BigInt(8);
+  }
+  buf.push(precision);
+  for (let i = 0; i < 7; i++) buf.push(i < symbol.length ? symbol.charCodeAt(i) : 0);
+}
+
 // ─── Transaction building ────────────────────────────────────────
 
 interface DynamicGlobalProps {
@@ -124,7 +137,8 @@ function serializeCommentOp(
   return buf;
 }
 
-function serializeCommentOptionsOp(
+/** Exported for its test (byte-for-byte against dsteem); used by broadcastCommentWithKey */
+export function serializeCommentOptionsOp(
   author: string,
   permlink: string,
   maxAcceptedPayout: string,
@@ -137,7 +151,7 @@ function serializeCommentOptionsOp(
   writeVarint32(buf, 19); // comment_options operation id
   writeString(buf, author);
   writeString(buf, permlink);
-  writeString(buf, maxAcceptedPayout); // asset string e.g. "1000000.000 SBD"
+  writeAsset(buf, maxAcceptedPayout); // e.g. "1000000.000 SBD"
   writeUint16(buf, percentSteemDollars);
   buf.push(allowVotes ? 1 : 0);
   buf.push(allowCurationRewards ? 1 : 0);
@@ -258,8 +272,14 @@ export function generatePermlink(title: string): string {
   return slug || `post-${Date.now()}`;
 }
 
+/** The chain rejects beneficiaries that aren't sorted by account name */
+function sortedBeneficiaries(list: { account: string; weight: number }[]) {
+  return [...list].sort((a, b) => (a.account < b.account ? -1 : a.account > b.account ? 1 : 0));
+}
+
 /**
- * Broadcast a comment (post or reply) using posting key.
+ * Broadcast a comment (post or reply) using posting key, plus a comment_options operation setting
+ * its beneficiaries when there are any (see src/lib/beneficiaries.ts for the rules).
  */
 export async function broadcastCommentWithKey(params: {
   parentAuthor: string;
@@ -287,7 +307,7 @@ export async function broadcastCommentWithKey(params: {
   // Add comment_options with beneficiaries if any
   if (beneficiaries && beneficiaries.length > 0) {
     const extensions: [number, { beneficiaries: { account: string; weight: number }[] }][] = [
-      [0, { beneficiaries }],
+      [0, { beneficiaries: sortedBeneficiaries(beneficiaries) }],
     ];
     const commentOptionsBytes = serializeCommentOptionsOp(
       author, permlink, '1000000.000 SBD', 10000, true, true, extensions
@@ -362,7 +382,7 @@ export function broadcastCommentWithKeychain(params: {
         percent_steem_dollars: 10000,
         allow_votes: true,
         allow_curation_rewards: true,
-        extensions: [[0, { beneficiaries }]],
+        extensions: [[0, { beneficiaries: sortedBeneficiaries(beneficiaries) }]],
       }]);
     }
 
