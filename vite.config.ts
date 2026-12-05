@@ -11,6 +11,7 @@ const API_ROUTES: Record<string, [module: string, handler: string]> = {
   "/api/blog": ["/server/blog.ts", "blogHandler"],
   "/api/post-ids": ["/server/post-ids.ts", "postIdsHandler"],
   "/api/tags": ["/server/tags.ts", "tagsHandler"],
+  "/api/about": ["/server/about.ts", "aboutHandler"],
   "/api/archive": ["/server/archive.ts", "archiveHandler"],
   "/api/page": ["/server/pages.ts", "pageHandler"],
   "/api/indexnow": ["/server/indexnow.ts", "indexNowHandler"],

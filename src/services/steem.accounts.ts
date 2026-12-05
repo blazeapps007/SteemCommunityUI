@@ -17,7 +17,7 @@ export interface SteemProfile {
   postCount: number;
 }
 
-interface RawAccount {
+export interface RawAccount {
   name: string;
   reputation: string | number;
   posting_json_metadata: string;
@@ -54,7 +54,7 @@ function toHttps(url: string): string {
   return url ? url.replace(/^http:\/\//i, 'https://') : url;
 }
 
-function parseProfile(raw: RawAccount): SteemProfile {
+export function parseProfile(raw: RawAccount): SteemProfile {
   let profile: Record<string, string> = {};
 
   try {

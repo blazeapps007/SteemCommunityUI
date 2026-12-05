@@ -14,6 +14,7 @@ import { extractTags } from "../src/lib/tags.js";
 import { excerpt, firstImage, shortPath, shortTitle } from "../src/lib/postText.js";
 import { stripFooter } from "../src/lib/postFooter.js";
 import { OWNER, rpc, errorMessage } from "./rpc.js";
+import { swrMemo } from "./memo.js";
 
 export interface ArchivePost {
   /** Chain comment id; null if the lookup missed it (the post then links to /post/author/permlink) */
@@ -120,20 +121,11 @@ async function load(): Promise<ArchivePost[]> {
   });
 }
 
-const MEMORY_TTL = 10 * 60 * 1000;
-let memo: { at: number; posts: Promise<ArchivePost[]> } | null = null;
-
-/** The owner's posts, newest first; at most 10 minutes old */
-export function loadArchive(): Promise<ArchivePost[]> {
-  if (!memo || Date.now() - memo.at > MEMORY_TTL) {
-    const posts = load();
-    memo = { at: Date.now(), posts };
-    posts.catch(() => {
-      if (memo?.posts === posts) memo = null; // retry on the next request
-    });
-  }
-  return memo.posts;
-}
+/**
+ * The owner's posts, newest first. Reloaded when more than 10 minutes old: up to a day old, the last
+ * copy is returned at once and the reload runs in the background.
+ */
+export const loadArchive = swrMemo(load, 10 * 60 * 1000, 24 * 60 * 60 * 1000);
 
 /** Site path of an archived post: its short link, or the long form if its chain id is unknown */
 export function archivePath(p: Pick<ArchivePost, "id" | "permlink" | "title">): string {

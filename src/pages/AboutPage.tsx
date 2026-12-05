@@ -1,12 +1,12 @@
 import { OptimizedImage } from '@/components/OptimizedImage';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { ArticleCard } from '@/components/ArticleCard';
 import { FollowListDialog } from '@/components/FollowListDialog';
 import { siteConfig, frontendProfileUrl, frontendCommunityUrl } from '@/config/site';
 import { getAvatarUrl } from '@/services/avatar';
-import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useBlogTags, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
+import { useOwnerProfile, useOwnerFollowCount, useRecentPosts, useBlogTags, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
 import { FollowButton } from '@/components/FollowButton';
 import { useSeo } from '@/hooks/useSeo';
 import {
@@ -24,13 +24,11 @@ export default function AboutPage() {
   const { data: profile, isLoading, isError } = useOwnerProfile();
   const { data: followCount } = useOwnerFollowCount();
   const adjustFollowers = useAdjustOwnerFollowers();
-  const { data: archive } = useBlogArchive();
+  const { data: recent = [] } = useRecentPosts(3);
   const activity = useCommunityActivity();
   const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
 
-  const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
   const tags = useBlogTags(16);
-  const recent = ownPosts.slice(0, 3);
   useSeo({ title: `About ${siteConfig.ownerName} (@${owner})`, description: profile?.about || undefined, path: '/about' });
 
   if (isLoading) {
@@ -172,7 +170,7 @@ export default function AboutPage() {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Where I publish</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activity.publish.map((c) => (
-                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
+                    <CommunityCard key={c.id} community={c} />
                   ))}
                 </div>
               </div>
@@ -182,7 +180,7 @@ export default function AboutPage() {
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Communities I manage</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {activity.run.map((c) => (
-                    <CommunityCard key={c.id} community={c} countsLoading={activity.commentsLoading} />
+                    <CommunityCard key={c.id} community={c} />
                   ))}
                 </div>
               </div>
@@ -242,10 +240,10 @@ function Stat({
   );
 }
 
-function CommunityCard({ community: c, countsLoading }: { community: CommunityActivity; countsLoading: boolean }) {
+function CommunityCard({ community: c }: { community: CommunityActivity }) {
   const counts = [
     c.posts > 0 && `${c.posts} post${c.posts === 1 ? '' : 's'}`,
-    countsLoading ? '…' : c.comments > 0 && `${c.comments} comment${c.comments === 1 ? '' : 's'}`,
+    c.comments > 0 && `${c.comments} comment${c.comments === 1 ? '' : 's'}`,
   ].filter(Boolean);
   return (
     <a

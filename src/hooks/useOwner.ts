@@ -1,17 +1,23 @@
 import { useMemo } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { siteConfig } from '@/config/site';
-import { fetchAccounts, fetchFollowCount } from '@/services/steem.accounts';
-import { fetchBlogArchive, fetchBlogTags, fetchOwnComments } from '@/services/steem.posts';
+import { fetchAccounts, fetchFollowCount, parseProfile } from '@/services/steem.accounts';
+import { fetchBlogArchive, fetchBlogPage, fetchBlogTags, fetchOwnComments } from '@/services/steem.posts';
 import { fetchSubscribedCommunities } from '@/services/steem.community';
+import { fetchAboutSummary } from '@/services/about';
+import { groupCommunities, type CommunityActivity, type CommunityGroups } from '@/lib/communityActivity';
 
 const STALE = 10 * 60 * 1000;
 
-/** The site owner's Steem profile (name, about, avatar, cover, location, website…). */
+/** The site owner's Steem profile (name, about, avatar, cover, location, website…), from /api/about when served */
 export function useOwnerProfile() {
   return useQuery({
     queryKey: ['owner-profile', siteConfig.ownerAccount],
-    queryFn: async () => (await fetchAccounts([siteConfig.ownerAccount]))[0] ?? null,
+    queryFn: async () => {
+      const summary = await fetchAboutSummary();
+      if (summary) return parseProfile(summary.account);
+      return (await fetchAccounts([siteConfig.ownerAccount]))[0] ?? null;
+    },
     staleTime: STALE,
   });
 }
@@ -19,7 +25,7 @@ export function useOwnerProfile() {
 export function useOwnerFollowCount() {
   return useQuery({
     queryKey: ['owner-follow-count', siteConfig.ownerAccount],
-    queryFn: () => fetchFollowCount(siteConfig.ownerAccount),
+    queryFn: async () => (await fetchAboutSummary())?.followCount ?? fetchFollowCount(siteConfig.ownerAccount),
     staleTime: STALE,
   });
 }
@@ -47,7 +53,6 @@ export function useBlogArchive(enabled = true) {
   });
 }
 
-/** Most-used tags on the owner's own posts. Falls back to [] while loading. */
 /** The owner's most used topics (from /api/tags, cached at the CDN) */
 export function useBlogTags(limit = 10) {
   const { data } = useQuery({
@@ -67,76 +72,49 @@ export function useCommunities(account: string | null | undefined = siteConfig.o
   });
 }
 
-/** Every comment the owner wrote (for community activity) */
-export function useOwnComments() {
+/** The owner's newest own posts (no resteems), for About's "Recent writing": one small bridge call */
+export function useRecentPosts(limit = 3) {
   return useQuery({
-    queryKey: ['own-comments', siteConfig.ownerAccount],
-    queryFn: fetchOwnComments,
+    queryKey: ['recent-posts', siteConfig.ownerAccount, limit],
+    queryFn: async () => (await fetchBlogPage('posts', limit)).posts,
     staleTime: STALE,
   });
 }
 
-export interface CommunityActivity {
-  id: string;
-  title: string;
-  /** owner | admin | mod | member | guest | muted, when subscribed */
-  role?: string;
-  roleTitle?: string;
-  posts: number;
-  comments: number;
-  /** ISO date of the owner's latest post or comment there ('' if none) */
-  lastActive: string;
+export type { CommunityActivity, CommunityGroups };
+
+const NO_COMMUNITIES: CommunityGroups = { run: [], publish: [], subscribed: [] };
+
+/** Without /api/about: subscriptions, every own post and every comment, read from the chain here (slow) */
+async function loadCommunityActivity(): Promise<CommunityGroups & { complete: boolean }> {
+  const [subs, archive, comments] = await Promise.all([
+    fetchSubscribedCommunities(siteConfig.ownerAccount),
+    fetchBlogArchive(),
+    fetchOwnComments(),
+  ]);
+  const own = archive.filter((p) => !p.rebloggedBy && p.author.username === siteConfig.ownerAccount);
+  return { ...groupCommunities(subs, own, comments), complete: true };
 }
 
-const RUN_ROLES = ['owner', 'admin', 'mod'];
+/** While the server is still loading posts and comments (cold start), ask again this often, a few times */
+const INCOMPLETE_RETRY = 3000;
+const INCOMPLETE_TRIES = 5;
 
 /**
- * The owner's communities in three groups, each ordered by how much they use them
- * (posts, then comments, then most recent activity, then name):
- * - `run`: communities where they are owner, admin or mod
- * - `publish`: other communities they published posts in (subscribed or not)
- * - `subscribed`: every other community they're subscribed to or have commented in
+ * The owner's communities in three groups, each ordered by how much they use them (posts, then comments,
+ * then most recent activity, then name); see groupCommunities. From /api/about, which caches it.
  */
 export function useCommunityActivity() {
-  const owner = siteConfig.ownerAccount;
-  const { data: subs, isLoading: subsLoading } = useCommunities(owner);
-  const { data: archive, isLoading: archiveLoading } = useBlogArchive();
-  const { data: comments, isLoading: commentsLoading } = useOwnComments();
-
-  const groups = useMemo(() => {
-    const map = new Map<string, CommunityActivity>();
-    const entry = (id: string, title?: string) => {
-      let e = map.get(id);
-      if (!e) map.set(id, (e = { id, title: title || id, posts: 0, comments: 0, lastActive: '' }));
-      return e;
-    };
-    for (const s of subs ?? []) Object.assign(entry(s.id, s.title), { role: s.role, roleTitle: s.roleTitle });
-    for (const p of archive ?? []) {
-      if (p.rebloggedBy || p.author.username !== owner || !p.community) continue;
-      const e = entry(p.community, p.communityTitle);
-      e.posts++;
-      if (p.createdAt > e.lastActive) e.lastActive = p.createdAt;
-    }
-    for (const c of comments ?? []) {
-      if (!c.community) continue;
-      const e = entry(c.community, c.communityTitle);
-      e.comments++;
-      if (c.createdAt > e.lastActive) e.lastActive = c.createdAt;
-    }
-
-    const byActivity = (a: CommunityActivity, b: CommunityActivity) =>
-      b.posts - a.posts ||
-      b.comments - a.comments ||
-      b.lastActive.localeCompare(a.lastActive) ||
-      a.title.localeCompare(b.title);
-    const all = [...map.values()];
-    const isRun = (c: CommunityActivity) => RUN_ROLES.includes(c.role ?? '');
-    return {
-      run: all.filter(isRun).sort(byActivity),
-      publish: all.filter((c) => !isRun(c) && c.posts > 0).sort(byActivity),
-      subscribed: all.filter((c) => !isRun(c) && c.posts === 0).sort(byActivity),
-    };
-  }, [subs, archive, comments, owner]);
-
-  return { ...groups, isLoading: subsLoading || archiveLoading, commentsLoading };
+  const { data, isLoading } = useQuery({
+    queryKey: ['community-activity', siteConfig.ownerAccount],
+    queryFn: async () => {
+      const summary = await fetchAboutSummary();
+      return summary ? { ...summary.communities, complete: summary.complete } : loadCommunityActivity();
+    },
+    staleTime: STALE,
+    refetchInterval: (query) =>
+      query.state.data && !query.state.data.complete && query.state.dataUpdateCount < INCOMPLETE_TRIES ? INCOMPLETE_RETRY : false,
+  });
+  const { run, publish, subscribed } = data ?? NO_COMMUNITIES;
+  return { run, publish, subscribed, isLoading };
 }
