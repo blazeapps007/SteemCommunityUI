@@ -43,7 +43,7 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
 ### Browser and server
 
 1. **Browser SPA** (`src/`): all Steem RPC reads and transaction signing happen here.
-2. **Server code** (`server/`): Web-standard `(Request) => Response` handlers that read env from `process.env`.
+2. **Server code** (`server/`): Web-standard `(Request) => Response` handlers that read env from `process.env`, all served by one function through `router.ts`.
    - `post-ids.ts`: `/api/post-ids?permlinks=a,b`, chain ids of the owner's posts (≤ 50 per call).
    - `rpc.ts`: shared Steem RPC (all nodes at once) and `OWNER` for the handlers.
    - `tags.ts`: `/api/tags`, every topic on the owner's posts with its count.
@@ -60,8 +60,8 @@ How the app is scoped to the owner account (`siteConfig.ownerAccount`):
    - `markdown.ts`: post body to sanitized HTML (unified/remark/rehype, `rehype-sanitize`).
 
 The same server code runs in two places:
-- **On Vercel:** each file in `api/` (`blog`, `post-ids`, `tags`, `about`, `archive`, `page`, `sitemap`, `rss`, `indexnow`, `sbd-price`, `notifications`, `notifications/count`) is a Vercel Function (`export default { fetch }`). `middleware.ts` is Routing Middleware: for crawlers on page routes it `rewrite`s to `/api/page?path=…` (so the CDN caches each page), otherwise `next()`. `vercel.json` rewrites `/sitemap.xml` and `/rss.xml` to their functions, then adds the SPA fallback, excluding `/api/`.
-- **Locally:** the `vercelDev()` plugin in `vite.config.ts` serves the same routes from the dev server through `ssrLoadModule`. It also loads `.env` into `process.env`. Its `API_ROUTES` table must match `api/` and the `vercel.json` rewrites; it applies the middleware's crawler check itself. Inside `api/` and `middleware.ts`, import `server/` modules with a `.js` extension.
+- **On Vercel:** there is one Vercel Function, `api/router.ts` (`export default { fetch }`), which calls `routeRequest` in `server/router.ts`. Its `ROUTES` table maps each public path (`/api/blog`, `/api/post-ids`, `/api/tags`, `/api/about`, `/api/archive`, `/api/page`, `/api/indexnow`, `/api/sbd-price`, `/api/notifications`, `/api/notifications/count`, `/sitemap.xml`, `/rss.xml`) to its handler. The Hobby plan allows 12 functions per deployment, Routing Middleware included, so add routes to `ROUTES`, not files to `api/`. One function also shares the in-memory archive across routes. `vercel.json` rewrites `/sitemap.xml`, `/rss.xml` and `/api/<name>` to `/api/router?route=<name>` (the original query string is kept), then adds the SPA fallback, excluding `/api/`. The router hands each handler the public URL without `route`. `middleware.ts` is Routing Middleware: for crawlers on page routes it `rewrite`s to `/api/router?route=page&path=…` (so the CDN caches each page), otherwise `next()`.
+- **Locally:** the `vercelDev()` plugin in `vite.config.ts` sends `/api/*`, `/sitemap.xml` and `/rss.xml` to the same `routeRequest` through `ssrLoadModule`, and applies the middleware's crawler check itself. It also loads `.env` into `process.env`. Inside `api/` and `middleware.ts`, import `server/` modules with a `.js` extension.
 
 ### SEO
 

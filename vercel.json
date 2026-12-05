@@ -4,8 +4,9 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
-    { "source": "/sitemap.xml", "destination": "/api/sitemap" },
-    { "source": "/rss.xml", "destination": "/api/rss" },
+    { "source": "/sitemap.xml", "destination": "/api/router?route=sitemap.xml" },
+    { "source": "/rss.xml", "destination": "/api/router?route=rss.xml" },
+    { "source": "/api/((?!router$).+)", "destination": "/api/router?route=$1" },
     { "source": "/((?!api/|_vercel/).*)", "destination": "/index.html" }
   ],
   "headers": [
