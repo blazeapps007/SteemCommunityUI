@@ -1,3 +1,4 @@
+import { OptimizedImage } from '@/components/OptimizedImage';
 import { postPath } from '@/lib/postLink';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -118,7 +119,7 @@ export function BlogSearch({ onClose, autoFocus, className = '' }: BlogSearchPro
                 i === activeIdx ? 'bg-muted' : 'hover:bg-muted/60'
               } ${i !== results.length - 1 ? 'border-b border-border/40' : ''}`}
             >
-              <img src={post.coverImage} alt="" className="h-9 w-12 rounded object-cover shrink-0 bg-muted" loading="lazy" />
+              <OptimizedImage src={post.coverImage} displayWidth={48} alt="" className="h-9 w-12 rounded object-cover shrink-0 bg-muted" />
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-foreground leading-tight line-clamp-1">{highlight(post.title, q)}</p>
                 <p className="text-xs text-muted-foreground truncate flex items-center gap-1">

@@ -6,8 +6,10 @@ import { ArticleCard } from '@/components/ArticleCard';
 import { useAppStore } from '@/store/useAppStore';
 import { useBookmarkIds } from '@/services/bookmarks.service';
 import { fetchPost } from '@/services/steem.posts';
+import { useSeo } from '@/hooks/useSeo';
 
 export default function SavedPage() {
+  useSeo({ title: 'Saved posts', noindex: true });
   const currentUser = useAppStore((s) => s.currentUser);
   const ids = useBookmarkIds();
 

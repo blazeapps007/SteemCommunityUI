@@ -2,7 +2,7 @@
  * Accounts treated as spam. Their comments (and the replies under them) and their posts are
  * hidden everywhere on this site, even though they remain on the chain. Add accounts here.
  *
- * Dependency-free: `server/og.ts` imports it too, so crawlers get no preview for their content.
+ * Dependency-free: `server/pages.ts` imports it too, so crawlers get a 404 for their content.
  */
 export const SPAM_ACCOUNTS: readonly string[] = [
   'italygame',

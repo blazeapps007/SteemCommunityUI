@@ -7,11 +7,13 @@ import { fetchBlogPostsByTag } from '@/services/steem.posts';
 import { siteConfig } from '@/config/site';
 import type { Post } from '@/services/api.interface';
 import { Hash } from 'lucide-react';
+import { useSeo } from '@/hooks/useSeo';
 
 export default function TagPage() {
   const { tag } = useParams<{ tag: string }>();
   const [posts, setPosts] = useState<Post[]>([]);
   const [loading, setLoading] = useState(true);
+  useSeo({ title: tag ? `#${tag}` : undefined, description: tag ? `Posts about #${tag} by @${siteConfig.ownerAccount} on ${siteConfig.name}.` : undefined, path: tag ? `/tag/${encodeURIComponent(tag.toLowerCase())}` : null });
 
   useEffect(() => {
     if (!tag) return;

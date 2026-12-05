@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
@@ -6,18 +7,20 @@ import { Toaster as Sonner } from "@/components/ui/sonner";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import Index from "./pages/Index.tsx";
-import ArticlePage from "./pages/ArticlePage.tsx";
-import WritePage from "./pages/WritePage.tsx";
-import LoginPage from "./pages/LoginPage.tsx";
-import SettingsPage from "./pages/SettingsPage.tsx";
-
-import TagPage from "./pages/TagPage.tsx";
-import ProfilePage from "./pages/ProfilePage.tsx";
-import NotificationsPage from "./pages/NotificationsPage.tsx";
-import SavedPage from "./pages/SavedPage.tsx";
-import AboutPage from "./pages/AboutPage.tsx";
 import { Navbar } from "./components/Navbar.tsx";
-import NotFound from "./pages/NotFound.tsx";
+
+// The home page is in the main bundle; every other page (with its editor, markdown renderer, …) loads
+// when first opened
+const ArticlePage = lazy(() => import("./pages/ArticlePage.tsx"));
+const WritePage = lazy(() => import("./pages/WritePage.tsx"));
+const LoginPage = lazy(() => import("./pages/LoginPage.tsx"));
+const SettingsPage = lazy(() => import("./pages/SettingsPage.tsx"));
+const TagPage = lazy(() => import("./pages/TagPage.tsx"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage.tsx"));
+const NotificationsPage = lazy(() => import("./pages/NotificationsPage.tsx"));
+const SavedPage = lazy(() => import("./pages/SavedPage.tsx"));
+const AboutPage = lazy(() => import("./pages/AboutPage.tsx"));
+const NotFound = lazy(() => import("./pages/NotFound.tsx"));
 
 const queryClient = new QueryClient();
 
@@ -31,13 +34,14 @@ const App = () => (
         <BrowserRouter>
           <div className="min-h-screen bg-background">
             <Navbar />
+            <Suspense fallback={<div className="min-h-[60vh]" aria-busy="true" />}>
             <Routes>
             <Route path="/" element={<Index />} />
             <Route path="/login" element={<LoginPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/post/:id/*" element={<ArticlePage />} />
-            {/* Short link: /p/<chain id> for the owner's own posts */}
-            <Route path="/p/:postId" element={<ArticlePage />} />
+            {/* Short link: /p/<chain id>/<title slug> for the owner's own posts (the slug is optional) */}
+            <Route path="/p/:postId/:slug?" element={<ArticlePage />} />
             <Route path="/write" element={<WritePage />} />
             <Route path="/tag/:tag" element={<TagPage />} />
             <Route path="/user/:username" element={<ProfilePage />} />
@@ -48,6 +52,7 @@ const App = () => (
             <Route path="/community/*" element={<Navigate to="/about" replace />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
+            </Suspense>
           </div>
         </BrowserRouter>
       </TooltipProvider>

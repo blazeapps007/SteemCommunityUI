@@ -9,6 +9,7 @@ import { BookOpen, PenLine, MessageSquareReply, Hash } from "lucide-react";
 import { fetchBlogPage, type FeedCursor, type BlogSort } from "@/services/steem.posts";
 import { useAppStore } from "@/store/useAppStore";
 import { useBlogTags } from "@/hooks/useOwner";
+import { useSeo } from '@/hooks/useSeo';
 
 const PAGE_SIZE = 20;
 
@@ -19,6 +20,7 @@ const tabs: { key: BlogSort; label: string; icon: React.ElementType; hint: strin
 ];
 
 export default function HomePage() {
+  useSeo({ path: '/' });
   const [searchParams, setSearchParams] = useSearchParams();
   const tabParam = searchParams.get("tab");
   const tab: BlogSort = tabParam === "posts" || tabParam === "comments" ? tabParam : "blog";

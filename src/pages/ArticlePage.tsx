@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { OptimizedImage } from '@/components/OptimizedImage';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
 import MarkdownPreview from '@uiw/react-markdown-preview';
 import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
@@ -16,6 +17,9 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { isSpamAccount } from '@/lib/spam';
 import { track } from '@vercel/analytics/react';
 import { postPath } from '@/lib/postLink';
+import { optimizedBodyImages, restoreFailedImages } from '@/lib/markdownRewrite';
+import { useSeo } from '@/hooks/useSeo';
+import { RelatedPosts } from '@/components/RelatedPosts';
 
 export default function ArticlePage() {
   const { id, '*': rest, postId: shortParam } = useParams();
@@ -122,12 +126,25 @@ export default function ArticlePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post?.id]);
 
-  // Show the owner's posts under their short link, e.g. /p/114392917 (keeps #comments and history state)
+  // Show the owner's posts under their short link, e.g. /p/114392917/some-title (keeps #comments and history state)
   useEffect(() => {
     if (longId && post?.shortLink && post.postId && post.id === longId) {
-      navigate(`/p/${post.postId}${location.hash}`, { replace: true, state: location.state });
+      navigate(`${postPath(post)}${location.hash}`, { replace: true, state: location.state });
     }
   }, [longId, post, navigate, location.hash, location.state]);
+
+  // Body images that the image optimizer fails to serve fall back to their original URL
+  const bodyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => (bodyRef.current ? restoreFailedImages(bodyRef.current) : undefined), [post]);
+
+  // Only the owner's own posts are indexed, under their short link; comment links, resteemed posts and
+  // missing posts are kept out of search
+  const indexed = !!post?.shortLink && !focus;
+  useSeo(
+    post
+      ? { title: post.title, description: post.excerpt, path: indexed ? postPath(post) : null, noindex: !indexed }
+      : { noindex: !loading },
+  );
 
   if (loading) {
     return (
@@ -204,15 +221,16 @@ export default function ArticlePage() {
 
         {/* Cover — skipped when the body already shows that image, to avoid it appearing twice */}
         {post.coverImage && !post.body.includes(post.coverImage) && (
-          <img src={post.coverImage} alt={post.title} className="w-full rounded-xl mb-8 shadow-soft" />
+          <OptimizedImage src={post.coverImage} displayWidth={720} loading="eager" alt={post.title} className="w-full rounded-xl mb-8 shadow-soft" />
         )}
 
         {/* Body */}
-        <div className="mb-8" data-color-mode="auto">
+        <div className="mb-8" data-color-mode="auto" ref={bodyRef}>
           <MarkdownPreview
             source={normalizeSteemMarkdown(post.body)}
             className="md-preview-themed"
             style={{ backgroundColor: 'transparent', color: 'inherit' }}
+            rehypeRewrite={optimizedBodyImages}
           />
         </div>
 
@@ -238,6 +256,8 @@ export default function ArticlePage() {
             />
           </div>
         </div>
+
+        <RelatedPosts permlink={post.id.slice(post.id.indexOf('/') + 1)} tags={post.tags} />
 
         {/* Comments */}
         <div id="comments">

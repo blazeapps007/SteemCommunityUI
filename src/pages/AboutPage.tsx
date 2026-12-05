@@ -1,3 +1,4 @@
+import { OptimizedImage } from '@/components/OptimizedImage';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
@@ -7,6 +8,7 @@ import { siteConfig, frontendProfileUrl, frontendCommunityUrl } from '@/config/s
 import { getAvatarUrl } from '@/services/avatar';
 import { useOwnerProfile, useOwnerFollowCount, useBlogArchive, useBlogTags, useCommunityActivity, useAdjustOwnerFollowers, type CommunityActivity } from '@/hooks/useOwner';
 import { FollowButton } from '@/components/FollowButton';
+import { useSeo } from '@/hooks/useSeo';
 import {
   Calendar, MapPin, Globe, Users, Zap, FileText, Hash, Shield, ChevronRight, ExternalLink, UserRound,
 } from 'lucide-react';
@@ -29,6 +31,7 @@ export default function AboutPage() {
   const ownPosts = useMemo(() => (archive ?? []).filter((p) => !p.rebloggedBy), [archive]);
   const tags = useBlogTags(16);
   const recent = ownPosts.slice(0, 3);
+  useSeo({ title: `About ${siteConfig.ownerName} (@${owner})`, description: profile?.about || undefined, path: '/about' });
 
   if (isLoading) {
     return (
@@ -63,7 +66,7 @@ export default function AboutPage() {
         {/* Header */}
         <section className="-mx-3 sm:mx-0 overflow-hidden sm:rounded-xl border-b sm:border border-border bg-card shadow-soft">
           {profile.coverImage ? (
-            <img src={profile.coverImage} alt="" className="h-40 sm:h-52 w-full object-cover" />
+            <OptimizedImage src={profile.coverImage} displayWidth={900} loading="eager" alt="" className="h-40 sm:h-52 w-full object-cover" />
           ) : (
             <div className="h-40 sm:h-52 w-full bg-gradient-to-br from-primary/30 via-primary/10 to-transparent" />
           )}

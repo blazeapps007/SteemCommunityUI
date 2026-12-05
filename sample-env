@@ -7,16 +7,25 @@ VITE_SITE_NAME="Blaze Blogs"
 VITE_OWNER_NAME="Blaze Apps"
 # Steem front end that profile and community links open in
 VITE_STEEM_FRONTEND_URL="https://blazedit.xyz"
-# Public URL of the deployed site (post footer and link previews; e.g. https://your-app.vercel.app)
+# Public URL of the deployed site (post footer, canonical URLs, sitemap, link previews; e.g. https://your-app.vercel.app)
 VITE_SITE_URL="https://your-site.example.com"
+# Meta description of the home page (default: "The personal blog of @<owner> on the Steem blockchain.")
+# Keep index.html's description in step with it.
+# VITE_SITE_DESCRIPTION=""
 
 # ── Steem RPC ────────────────────────────────────────────────────────────────
 VITE_STEEM_RPC_NODES="https://api.steemit.com,https://rpc-node2.example.com"
 VITE_STEEM_RPC_TIMEOUT="8000"
 
+# Post images through Vercel Image Optimization (/_vercel/image). On in production builds; set "vercel" to
+# force it on (e.g. to test the fallback in the dev server) or "off" to turn it off (e.g. hosting off Vercel).
+# VITE_IMAGE_OPTIMIZER=""
+
 # ── Vercel functions (server-only; set these in Vercel → Project → Settings → Environment Variables)
 # Optional: SBD price from CoinMarketCap; without it /api/sbd-price uses CoinGecko
 COINMARKETCAP_API_KEY="your-cmc-api-key-optional"
+# Optional: IndexNow key (/api/indexnow). Must match the key file public/<key>.txt; defaults to the one there.
+# INDEXNOW_KEY=""
 
 # A-ADS ad unit (a-ads.com) for the right-hand column. Empty = no ad.
 VITE_AADS_UNIT="2464184"

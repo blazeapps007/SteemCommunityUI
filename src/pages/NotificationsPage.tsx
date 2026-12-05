@@ -5,6 +5,7 @@ import { api } from '@/services';
 import type { Notification } from '@/services/api.interface';
 import { useAppStore } from '@/store/useAppStore';
 import { Bell, ChevronUp, MessageCircle, AtSign, UserPlus, Repeat2 } from 'lucide-react';
+import { useSeo } from '@/hooks/useSeo';
 
 const iconMap = {
   vote: ChevronUp,
@@ -15,6 +16,7 @@ const iconMap = {
 };
 
 export default function NotificationsPage() {
+  useSeo({ title: 'Notifications', noindex: true });
   const { currentUser } = useAppStore();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);

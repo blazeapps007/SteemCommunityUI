@@ -1,12 +1,18 @@
-// Vercel Routing Middleware: link previews (OG/Twitter meta) for crawlers on the page routes
-// below; everyone else continues to the SPA. Logic in server/og.ts.
-import { next } from '@vercel/functions';
-import { ogResponse } from './server/og.js';
+// Vercel Routing Middleware: search engines and link-preview fetchers get the server-rendered page
+// (server/pages.ts, through /api/page so the CDN caches it); everyone else continues to the SPA.
+import { next, rewrite } from '@vercel/functions';
+import { isCrawler, isPagePath } from './server/crawlers.js';
 
 export const config = {
-  matcher: ['/', '/about', '/post/:path*', '/p/:path*', '/user/:path*'],
+  // Every route except the API, built assets and Vercel's own routes (/_vercel/image); files (robots.txt, images, …) are skipped below
+  matcher: ['/((?!api/|assets/|_vercel/).*)'],
 };
 
-export default async function middleware(request: Request): Promise<Response> {
-  return (await ogResponse(request)) ?? next();
+export default function middleware(request: Request): Response {
+  const url = new URL(request.url);
+  if (request.method !== 'GET' && request.method !== 'HEAD') return next();
+  if (!isPagePath(url.pathname) || !isCrawler(request)) return next();
+  const target = new URL('/api/page', url);
+  target.searchParams.set('path', url.pathname);
+  return rewrite(target);
 }

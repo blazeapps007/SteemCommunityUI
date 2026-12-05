@@ -1,14 +1,11 @@
-User-agent: Googlebot
-Allow: /
-
-User-agent: Bingbot
-Allow: /
-
-User-agent: Twitterbot
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
+# Blaze Blogs: everything public may be crawled, except account pages and the API.
 User-agent: *
 Allow: /
+Disallow: /api/
+Disallow: /login
+Disallow: /settings
+Disallow: /write
+Disallow: /saved
+Disallow: /notifications
+
+Sitemap: https://www.blazeblogs.com/sitemap.xml

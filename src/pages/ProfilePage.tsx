@@ -9,6 +9,7 @@ import { FollowListDialog } from '@/components/FollowListDialog';
 import { FollowButton } from '@/components/FollowButton';
 import type { Post } from '@/services/api.interface';
 import { Calendar, Zap, MapPin, Globe, Users } from 'lucide-react';
+import { useSeo } from '@/hooks/useSeo';
 
 export default function ProfilePage() {
   const { username } = useParams<{ username: string }>();
@@ -19,6 +20,7 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [notFound, setNotFound] = useState(false);
   const [followDialog, setFollowDialog] = useState<'followers' | 'following' | null>(null);
+  useSeo({ title: profile ? `${profile.name} (@${username})` : `@${username}`, description: profile?.about, noindex: true });
 
   useEffect(() => {
     if (!username) return;

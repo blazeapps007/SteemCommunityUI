@@ -8,6 +8,7 @@ import type { Post } from './api.interface';
 import { searchByChainId } from '@/lib/chainIdSearch';
 import { fetchBlogIndexPage, type BlogIndexPage } from '@/lib/blogIndex';
 import { countTags, extractTags, type TagCount } from '@/lib/tags';
+import { excerpt, firstImage, shortTitle } from '@/lib/postText';
 
 /** Raw post from bridge.get_account_posts / condenser_api.get_content */
 interface SteemRankedPost {
@@ -45,11 +46,7 @@ interface SteemRankedPost {
 }
 
 function extractImage(post: SteemRankedPost, meta: PostMeta): string {
-  if (meta.image && meta.image.length > 0) {
-    return meta.image[0];
-  }
-  const imgMatch = post.body.match(/https?:\/\/[^\s")<]+\.(?:jpg|jpeg|png|gif|webp)/i);
-  return imgMatch ? imgMatch[0] : 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600';
+  return firstImage(post.body, meta) || 'https://images.unsplash.com/photo-1518770660439-4636190af475?w=600';
 }
 
 interface PostMeta {
@@ -71,28 +68,6 @@ function detectPostType(meta: PostMeta): 'post' | 'poll' | 'forum' {
   if (meta.polls && meta.polls.length > 0) return 'poll';
   if (meta.wox_type === 'forum_thread') return 'forum';
   return 'post';
-}
-
-function extractExcerpt(body: string): string {
-  // Strip HTML and markdown, take first 200 chars
-  const plain = body
-    .replace(/<[^>]+>/g, '')
-    .replace(/!\[.*?\]\(.*?\)/g, '')
-    .replace(/\[([^\]]*)\]\(.*?\)/g, '$1')
-    .replace(/[#*_~`>|\\-]{1,3}/g, '')
-    .replace(/https?:\/\/\S+/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  return plain.length > 200 ? plain.slice(0, 200) + '…' : plain;
-}
-
-/** Title for untitled short-form posts (e.g. "spark-…" microposts): the start of the text. */
-function shortTitle(body: string): string {
-  const text = extractExcerpt(body).replace(/…$/, '');
-  if (!text) return 'Untitled';
-  if (text.length <= 80) return text;
-  const cut = text.slice(0, 80);
-  return cut.slice(0, cut.lastIndexOf(' ') > 40 ? cut.lastIndexOf(' ') : 80) + '…';
 }
 
 function estimateReadingTime(body: string): number {
@@ -131,7 +106,7 @@ function mapPost(raw: SteemRankedPost, sbdToUsd: number, currentUsername?: strin
     id: `${raw.author}/${raw.permlink}`,
     title: raw.title?.trim() || shortTitle(body),
     body,
-    excerpt: extractExcerpt(body),
+    excerpt: excerpt(body),
     coverImage: extractImage(raw, meta),
     author: {
       id: raw.author,
@@ -551,6 +526,36 @@ export async function fetchBlogTags(): Promise<TagCount[]> {
     /* fall through to the archive */
   }
   return topTags(await fetchBlogArchive(), Infinity);
+}
+
+/** One of the owner's posts in the compact list from /api/archive (server/archive.ts) */
+export interface IndexedPost {
+  id: number | null;
+  permlink: string;
+  title: string;
+  created: string;
+  updated: string;
+  tags: string[];
+  image: string | null;
+  community: string | null;
+  communityTitle: string | null;
+}
+
+/**
+ * Every one of the owner's own posts, compactly (no bodies), from /api/archive. Cached at the CDN;
+ * empty when that API isn't served. Used for "Related posts".
+ */
+export async function fetchPostIndex(): Promise<IndexedPost[]> {
+  try {
+    const res = await fetch('/api/archive');
+    if (res.ok && res.headers.get('content-type')?.includes('application/json')) {
+      const { posts } = (await res.json()) as { posts: IndexedPost[] };
+      if (Array.isArray(posts)) return posts;
+    }
+  } catch {
+    /* no related posts */
+  }
+  return [];
 }
 
 /** Top-level posts authored by any account (used by /user/:username). */

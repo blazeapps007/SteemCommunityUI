@@ -21,6 +21,8 @@ import MarkdownPreview from '@uiw/react-markdown-preview';
 import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
 import { toast } from 'sonner';
 import { withFooter } from '@/lib/postFooter';
+import { useSeo } from '@/hooks/useSeo';
+import { firstImage } from '@/lib/postText';
 
 type EditorMode = 'write' | 'split' | 'preview';
 
@@ -35,6 +37,7 @@ function timeAgo(dateStr: string) {
 }
 
 export default function WritePage() {
+  useSeo({ title: 'Write', noindex: true });
   const navigate = useNavigate();
   const currentUser = useAppStore((s) => s.currentUser);
 
@@ -101,10 +104,17 @@ export default function WritePage() {
       return;
     }
 
+    const image = firstImage(body);
     const jsonMetadata = JSON.stringify({
       tags: allTags,
       app: 'blazeui/1.0',
       format: 'markdown',
+      // Thumbnail for Steem front ends and link previews
+      ...(image ? { image: [image] } : {}),
+      // Steemit (and other front ends) point their <link rel="canonical"> here, so search engines treat
+      // this site as the original. The chain id isn't known before broadcasting, so this is the long
+      // URL, which redirects to /p/<id>/<slug>.
+      ...(siteConfig.siteUrl ? { canonical_url: `${siteConfig.siteUrl}/post/${currentUser.username}/${permlink}` } : {}),
     });
 
     const broadcastParams = {
@@ -129,6 +139,13 @@ export default function WritePage() {
         await broadcastCommentWithKey({ ...broadcastParams, beneficiaries, wif });
       }
       toast.success('Post published successfully!');
+      // Tell IndexNow search engines (Bing, Yandex, …) about the new post; best effort
+      fetch('/api/indexnow', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ permlink }),
+        keepalive: true,
+      }).catch(() => {});
       navigate(`/post/${currentUser.username}/${permlink}`);
     } catch (err: any) {
       toast.error(err.message || 'Failed to publish post');

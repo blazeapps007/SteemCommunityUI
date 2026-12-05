@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Send, ChevronDown, Loader2, MessageSquare } from 'lucide-react';
 import MarkdownPreview from '@uiw/react-markdown-preview';
 import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
+import { lazyImages } from '@/lib/markdownRewrite';
 import { VoteButtons } from './VoteButtons';
 import type { Comment } from '@/services/api.interface';
 import { fetchDeeperReplies } from '@/services/steem.comments';
@@ -267,7 +268,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
             {comment.pending && <span className="text-xs text-muted-foreground italic">posting...</span>}
           </div>
           <div className="text-sm text-foreground/90 [&_.wmde-markdown]:!bg-transparent [&_.wmde-markdown]:!text-inherit [&_.wmde-markdown]:!text-sm" data-color-mode="auto">
-            <MarkdownPreview source={normalizeSteemMarkdown(comment.body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} />
+            <MarkdownPreview source={normalizeSteemMarkdown(comment.body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} rehypeRewrite={lazyImages} />
           </div>
           <div className="flex items-center gap-3">
             <VoteButtons postId={comment.id} votes={comment.votes} userVote={comment.userVote} size="sm" />

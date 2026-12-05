@@ -1,3 +1,4 @@
+import { OptimizedImage } from '@/components/OptimizedImage';
 import { postPath } from '@/lib/postLink';
 import { Link, useLocation } from 'react-router-dom';
 import { Clock, MessageCircle, BarChart3, MessageSquareText, Repeat2 } from 'lucide-react';
@@ -47,11 +48,11 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
       {/* Featured hero image */}
       {isFeatured && post.coverImage && (
         <Link to={postLink} state={linkState} className="block overflow-hidden">
-          <img
+          <OptimizedImage
             src={post.coverImage}
+            displayWidth={720}
             alt={post.title}
             className="w-full h-44 sm:h-56 object-cover transition-transform duration-500 group-hover:scale-[1.02]"
-            loading="lazy"
           />
         </Link>
       )}
@@ -116,11 +117,11 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
             {!isFeatured && !isCompact && post.coverImage && (
               <Link to={postLink} state={linkState} className="sm:hidden shrink-0">
                 <div className="w-16 h-14 rounded-lg overflow-hidden border border-border">
-                  <img
+                  <OptimizedImage
                     src={post.coverImage}
+                    displayWidth={64}
                     alt=""
                     className="w-full h-full object-cover"
-                    loading="lazy"
                   />
                 </div>
               </Link>
@@ -196,11 +197,11 @@ export function ArticleCard({ post, variant = 'default', index = 0, fromLabel }:
         {!isFeatured && !isCompact && post.coverImage && (
           <Link to={postLink} state={linkState} className="hidden sm:block shrink-0 w-48 xl:w-56 self-stretch p-1.5 pl-0">
             <div className="h-full min-h-[110px] max-h-44 rounded-lg overflow-hidden">
-              <img
+              <OptimizedImage
                 src={post.coverImage}
+                displayWidth={224}
                 alt={post.title}
                 className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-300"
-                loading="lazy"
               />
             </div>
           </Link>

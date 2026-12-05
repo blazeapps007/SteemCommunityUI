@@ -13,8 +13,10 @@ import { KeyRound, Shield, Loader2, CheckCircle2, AlertCircle } from 'lucide-rea
 import { AppLogo } from '@/components/AppLogo';
 import { siteConfig } from '@/config/site';
 import { toast } from 'sonner';
+import { useSeo } from '@/hooks/useSeo';
 
 export default function LoginPage() {
+  useSeo({ title: 'Sign in', noindex: true });
   const navigate = useNavigate();
   // Pages such as the Follow button send the visitor here with state.from = where to return
   const from = (useLocation().state as { from?: unknown } | null)?.from;

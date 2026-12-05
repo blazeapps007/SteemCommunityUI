@@ -11,6 +11,10 @@ export const siteConfig = {
   /** How the owner is named in the UI, e.g. "Shared by Blaze Apps" on resteems */
   ownerName: (env.VITE_OWNER_NAME as string) || 'Blaze Apps',
   siteUrl: ((env.VITE_SITE_URL as string) || '').replace(/\/$/, ''),
+  /** Meta description of the home page (keep index.html's in step) */
+  description:
+    (env.VITE_SITE_DESCRIPTION as string) ||
+    `The personal blog of @${((env.VITE_OWNER_ACCOUNT as string) || 'blaze.apps').trim().toLowerCase()} on the Steem blockchain.`,
   rpcNodes: ((env.VITE_STEEM_RPC_NODES as string) || 'https://api.steemit.com')
     .split(',')
     .map((n) => n.trim())

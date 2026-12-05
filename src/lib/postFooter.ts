@@ -7,7 +7,7 @@
  * renderers don't display. It is not an HTML comment: Steemit (condenser's MarkdownViewer) rewrites
  * `<!-- … -->` into visible "(html comment removed: …)" text.
  *
- * Dependency-free (callers pass the site's name and URL), so server/og.ts can strip footers too.
+ * Dependency-free (callers pass the site's name and URL), so server code can strip footers too.
  */
 
 /** Start of the current footer; everything from here to the end is the footer */

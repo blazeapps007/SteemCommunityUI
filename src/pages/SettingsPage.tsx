@@ -8,8 +8,10 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Settings, Globe, User, Image, FileText, Link, Server, Plus, X, Save } from 'lucide-react';
 import { toast } from 'sonner';
+import { useSeo } from '@/hooks/useSeo';
 
 export default function SettingsPage() {
+  useSeo({ title: 'Settings', noindex: true });
   const navigate = useNavigate();
   const { currentUser } = useAppStore();
 

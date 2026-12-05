@@ -3,7 +3,7 @@
  *
  * No Steem API looks a post up by its chain id, but ids are assigned in creation order, so this
  * runs a k-ary search: each round fetches `fanout` ids in parallel and narrows the range, so a few
- * hundred posts take ~3 rounds. Dependency-free: shared by the SPA and server/og.ts.
+ * hundred posts take ~3 rounds. Dependency-free: shared by the SPA and server/pages.ts.
  */
 export async function searchByChainId<T>(
   items: T[],
