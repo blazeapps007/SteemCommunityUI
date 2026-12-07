@@ -21,6 +21,9 @@ interface SteemRankedPost {
   body: string;
   json_metadata: string | { tags?: string[]; image?: string[]; links?: string[] };
   created: string;
+  /** Last edit: `last_update` from condenser_api, `updated` from bridge */
+  last_update?: string;
+  updated?: string;
   children: number;
   net_rshares: number;
   payout: number;
@@ -127,6 +130,7 @@ function mapPost(raw: SteemRankedPost, sbdToUsd: number, currentUsername?: strin
     },
     tags: extractTags(meta),
     createdAt: raw.created + 'Z',
+    updatedAt: (raw.last_update || raw.updated || raw.created) + 'Z',
     readingTime: estimateReadingTime(raw.body),
     votes: raw.stats?.total_votes ?? raw.net_votes ?? raw.active_votes?.length ?? 0,
     userVote,

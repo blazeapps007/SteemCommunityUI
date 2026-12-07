@@ -15,6 +15,8 @@ import { withFooter } from '@/lib/postFooter';
 import { BeneficiariesToggle } from './BeneficiariesEditor';
 import { resolveBeneficiaries } from '@/services/beneficiaries';
 import type { Beneficiary, BeneficiaryInput } from '@/lib/beneficiaries';
+import { buildEdit } from '@/lib/postEdit';
+import { fetchEditable, broadcastEdit } from '@/services/steem.edit';
 
 /**
  * Validates a comment's beneficiary rows (looking the accounts up) before anything is shown or signed.
@@ -165,10 +167,37 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
   const [replyBody, setReplyBody] = useState('');
   const [replyBeneficiaries, setReplyBeneficiaries] = useState<BeneficiaryInput[]>([]);
   const [submittingReply, setSubmittingReply] = useState(false);
+  // Editing one's own comment: the text being edited (null when not editing) and the saved text
+  const [editBody, setEditBody] = useState<string | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [body, setBody] = useState(comment.body);
+  useEffect(() => setBody(comment.body), [comment.body]);
   const currentUser = useAppStore(s => s.currentUser);
   const { toast } = useToast();
 
   const [commentAuthor, commentPermlink] = comment.id.split('/');
+  const canEdit = !!currentUser && currentUser.username === comment.author.username && !comment.pending;
+
+  const handleEditSave = async () => {
+    if (!currentUser || editBody == null || !editBody.trim() || savingEdit) return;
+    if (editBody.trim() === body.trim()) {
+      setEditBody(null);
+      return;
+    }
+    setSavingEdit(true);
+    try {
+      // The chain's copy: its parent, metadata and footer stay as they are
+      const original = await fetchEditable(commentAuthor, commentPermlink);
+      await broadcastEdit(currentUser, buildEdit(original, { body: editBody }, { siteName: siteConfig.name, siteUrl: siteConfig.siteUrl }));
+      setBody(editBody.trim());
+      setEditBody(null);
+      toast({ title: 'Comment updated' });
+    } catch (err) {
+      toast({ title: 'Failed to update comment', description: err instanceof Error ? err.message : String(err), variant: 'destructive' });
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const handleLoadMore = async () => {
     if (!commentAuthor || !commentPermlink) return;
@@ -267,9 +296,36 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
             </span>
             {comment.pending && <span className="text-xs text-muted-foreground italic">posting...</span>}
           </div>
+          {editBody != null ? (
+            <div className="space-y-2 pt-1">
+              <textarea
+                value={editBody}
+                onChange={e => setEditBody(e.target.value)}
+                className="w-full px-3 py-2 rounded-lg bg-muted border border-border text-foreground focus:outline-none focus:ring-2 focus:ring-primary/30 resize-y text-sm min-h-[96px]"
+                autoFocus
+              />
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={handleEditSave}
+                  disabled={!editBody.trim() || savingEdit}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium disabled:opacity-50 hover:opacity-90 transition-opacity"
+                >
+                  {savingEdit && <Loader2 className="h-3 w-3 animate-spin" />} Save
+                </button>
+                <button
+                  onClick={() => setEditBody(null)}
+                  disabled={savingEdit}
+                  className="px-3 py-1.5 rounded-lg text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  Cancel
+                </button>
+              </div>
+            </div>
+          ) : (
           <div className="text-sm text-foreground/90 [&_.wmde-markdown]:!bg-transparent [&_.wmde-markdown]:!text-inherit [&_.wmde-markdown]:!text-sm" data-color-mode="auto">
-            <MarkdownPreview source={normalizeSteemMarkdown(comment.body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} rehypeRewrite={lazyImages} />
+            <MarkdownPreview source={normalizeSteemMarkdown(body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} rehypeRewrite={lazyImages} />
           </div>
+          )}
           <div className="flex items-center gap-3">
             <VoteButtons postId={comment.id} votes={comment.votes} userVote={comment.userVote} size="sm" />
             {comment.payout > 0 && <span className="text-xs font-semibold text-primary">${comment.payout.toFixed(2)}</span>}
@@ -285,6 +341,14 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
                 className="text-xs text-muted-foreground hover:text-primary transition-colors"
               >
                 {showReply ? 'Cancel' : 'Reply'}
+              </button>
+            )}
+            {canEdit && editBody == null && (
+              <button
+                onClick={() => setEditBody(body)}
+                className="text-xs text-muted-foreground hover:text-primary transition-colors"
+              >
+                Edit
               </button>
             )}
           </div>

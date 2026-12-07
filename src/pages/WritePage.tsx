@@ -1,5 +1,5 @@
 import { useState, useMemo, useEffect } from 'react';
-import { useNavigate, Link } from 'react-router-dom';
+import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { Layout } from '@/components/Layout';
 import { useAppStore } from '@/store/useAppStore';
 import { siteConfig, isOwner } from '@/config/site';
@@ -23,6 +23,9 @@ import { toast } from 'sonner';
 import { withFooter } from '@/lib/postFooter';
 import { useSeo } from '@/hooks/useSeo';
 import { firstImage } from '@/lib/postText';
+import { buildEdit, postPlacement, type EditableContent } from '@/lib/postEdit';
+import { fetchEditable, broadcastEdit } from '@/services/steem.edit';
+import { useQueryClient } from '@tanstack/react-query';
 
 type EditorMode = 'write' | 'split' | 'preview';
 
@@ -36,9 +39,23 @@ function timeAgo(dateStr: string) {
   return `${Math.floor(h / 24)}d ago`;
 }
 
+/** Tell IndexNow search engines (Bing, Yandex, …) about a new or changed post; best effort */
+function pingIndexNow(permlink: string) {
+  fetch('/api/indexnow', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ permlink }),
+    keepalive: true,
+  }).catch(() => {});
+}
+
 export default function WritePage() {
-  useSeo({ title: 'Write', noindex: true });
+  const [searchParams] = useSearchParams();
+  /** "author/permlink" of a published post to edit (/write?edit=…) */
+  const editRef = searchParams.get('edit');
+  useSeo({ title: editRef ? 'Edit post' : 'Write', noindex: true });
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const currentUser = useAppStore((s) => s.currentUser);
 
   const [title, setTitle] = useState('');
@@ -60,6 +77,77 @@ export default function WritePage() {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [draftsOpen, setDraftsOpen] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+
+  // Editing a published post: the chain's copy, and the form as it was loaded (to tell what changed)
+  const [editing, setEditing] = useState<EditableContent | null>(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
+  const [saved, setSaved] = useState<{ title: string; body: string; tags: string[] } | null>(null);
+  const placement = useMemo(() => (editing ? postPlacement(editing) : null), [editing]);
+
+  useEffect(() => {
+    if (!editRef) {
+      // Left edit mode (e.g. Write in the navbar): start a new post
+      if (editing) {
+        setEditing(null);
+        setSaved(null);
+        setTitle('');
+        setBody('');
+        setTags([]);
+        setDestination('');
+      }
+      setEditError(null);
+      return;
+    }
+    if (!currentUser) return;
+    const slash = editRef.indexOf('/');
+    const author = editRef.slice(0, slash);
+    const permlinkToEdit = editRef.slice(slash + 1);
+    let cancelled = false;
+    setEditLoading(true);
+    setEditError(null);
+    fetchEditable(author, permlinkToEdit)
+      .then((content) => {
+        if (cancelled) return;
+        if (content.author !== currentUser.username) throw new Error('You can only edit your own posts.');
+        if (content.depth > 0) throw new Error('That is a comment: edit it from its thread.');
+        const place = postPlacement(content);
+        setEditing(content);
+        setTitle(content.title);
+        setBody(content.body);
+        setTags(place.tags);
+        setDestination(place.community ?? '');
+        setDraftId(null);
+        setSaved({ title: content.title, body: content.body, tags: place.tags });
+      })
+      .catch((err) => !cancelled && setEditError(err instanceof Error ? err.message : String(err)))
+      .finally(() => !cancelled && setEditLoading(false));
+    return () => {
+      cancelled = true;
+    };
+    // Load once per post (and user); `editing` is only read to reset when leaving edit mode
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editRef, currentUser?.username]);
+
+  const unchanged = !!saved && saved.title === title && saved.body === body && saved.tags.join() === tags.join();
+
+  const saveEdit = async () => {
+    if (!currentUser || !editing || !title.trim() || !body.trim() || unchanged) return;
+    setPublishing(true);
+    try {
+      const fields = buildEdit(editing, { title, body, tags }, { siteName: siteConfig.name, siteUrl: siteConfig.siteUrl });
+      await broadcastEdit(currentUser, fields);
+      toast.success('Post updated');
+      pingIndexNow(editing.permlink);
+      // Lists and search hold the old title and excerpt until they reload
+      queryClient.invalidateQueries();
+      navigate(`/post/${editing.author}/${editing.permlink}`, { replace: true });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : 'Failed to update the post');
+    } finally {
+      setPublishing(false);
+    }
+  };
 
   const charCount = body.length;
 
@@ -139,13 +227,7 @@ export default function WritePage() {
         await broadcastCommentWithKey({ ...broadcastParams, beneficiaries, wif });
       }
       toast.success('Post published successfully!');
-      // Tell IndexNow search engines (Bing, Yandex, …) about the new post; best effort
-      fetch('/api/indexnow', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ permlink }),
-        keepalive: true,
-      }).catch(() => {});
+      pingIndexNow(permlink);
       navigate(`/post/${currentUser.username}/${permlink}`);
     } catch (err: any) {
       toast.error(err.message || 'Failed to publish post');
@@ -254,7 +336,27 @@ export default function WritePage() {
     );
   }
 
+  if (editRef && (editLoading || editError || !editing)) {
+    return (
+      <Layout>
+        <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4 px-4 text-center">
+          {editError ? (
+            <>
+              <p className="text-foreground font-medium">Couldn't open the post for editing</p>
+              <p className="text-sm text-muted-foreground">{editError}</p>
+              <button onClick={() => navigate(-1)} className="text-sm text-primary hover:underline">Go back</button>
+            </>
+          ) : (
+            <p className="text-sm text-muted-foreground animate-pulse">Loading the post…</p>
+          )}
+        </div>
+      </Layout>
+    );
+  }
+
   const needsTag = !destination && tags.length === 0;
+  /** A blog post's category (its first tag) is fixed once published */
+  const lockedTag = editing && placement && !placement.community ? placement.category : null;
 
   return (
     <Layout wide>
@@ -264,7 +366,12 @@ export default function WritePage() {
           <button onClick={() => navigate(-1)} className="text-muted-foreground hover:text-foreground transition-colors">
             <ArrowLeft className="h-5 w-5" />
           </button>
-          <h1 className="font-heading text-xl font-bold text-foreground">Post Editor</h1>
+          <h1 className="font-heading text-xl font-bold text-foreground">{editing ? 'Edit Post' : 'Post Editor'}</h1>
+          {editing && (
+            <span className="text-xs px-2 py-0.5 rounded-full bg-primary/15 text-primary font-medium">
+              Editing published post
+            </span>
+          )}
           {draftId && (
             <span className="text-xs px-2 py-0.5 rounded-full bg-accent/30 text-accent-foreground font-medium">
               Editing draft
@@ -383,6 +490,7 @@ export default function WritePage() {
           <div className="w-full lg:w-64 xl:w-72 shrink-0 space-y-4">
 
             {/* Drafts panel */}
+            {!editing && (
             <div className="rounded-xl border border-border bg-card overflow-hidden">
               <button
                 onClick={() => setDraftsOpen(o => !o)}
@@ -437,6 +545,7 @@ export default function WritePage() {
                 </div>
               )}
             </div>
+            )}
 
             {/* Post Settings */}
             <div className="rounded-xl border border-border bg-card p-4 space-y-4">
@@ -447,7 +556,12 @@ export default function WritePage() {
 
               {/* Destination: own blog or one of the owner's communities */}
               <div className="space-y-1.5">
-                <label htmlFor="post-destination" className="text-xs font-medium text-foreground">Post to</label>
+                <label htmlFor="post-destination" className="text-xs font-medium text-foreground">{editing ? 'Posted in' : 'Post to'}</label>
+                {editing ? (
+                  <p id="post-destination" className="rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm text-foreground truncate">
+                    {placement?.community ? (destinationTitle || placement.community) : 'My blog'}
+                  </p>
+                ) : (
                 <CommunityPicker
                   id="post-destination"
                   value={destination}
@@ -455,8 +569,11 @@ export default function WritePage() {
                   communities={communities}
                   loading={communitiesLoading}
                 />
+                )}
                 <p className="text-[11px] text-muted-foreground">
-                  {communitiesLoading
+                  {editing
+                    ? 'A published post can’t move to another community or category.'
+                    : communitiesLoading
                     ? 'Loading your communities…'
                     : destination
                       ? <>Posting into <span className="font-mono">{destination}</span>.</>
@@ -493,9 +610,13 @@ export default function WritePage() {
                       >
                         <Tag className="h-3 w-3" />
                         {tag}
-                        <button onClick={() => removeTag(tag)}>
-                          <X className="h-3 w-3" />
-                        </button>
+                        {tag === lockedTag ? (
+                          <span title="The category of a published post can’t change"><Lock className="h-3 w-3 opacity-60" /></span>
+                        ) : (
+                          <button onClick={() => removeTag(tag)}>
+                            <X className="h-3 w-3" />
+                          </button>
+                        )}
                       </span>
                     ))}
                   </div>
@@ -505,18 +626,47 @@ export default function WritePage() {
               {/* Beneficiaries: accounts that get a share of this post's author rewards */}
               <div className="space-y-1.5">
                 <label className="text-xs font-medium text-foreground">Beneficiaries</label>
-                <BeneficiariesEditor
-                  value={beneficiaryRows}
-                  onChange={setBeneficiaryRows}
-                  author={currentUser?.username}
-                />
-                <p className="text-[11px] text-muted-foreground">Optional. Share of the author rewards, set when the post is published.</p>
+                {editing ? (
+                  <p className="text-[11px] text-muted-foreground">Set when the post was published; the chain doesn’t allow changing them.</p>
+                ) : (
+                  <>
+                    <BeneficiariesEditor
+                      value={beneficiaryRows}
+                      onChange={setBeneficiaryRows}
+                      author={currentUser?.username}
+                    />
+                    <p className="text-[11px] text-muted-foreground">Optional. Share of the author rewards, set when the post is published.</p>
+                  </>
+                )}
               </div>
             </div>
 
             {/* Publishing */}
             <div className="rounded-xl border border-border bg-card p-4 space-y-3">
               <h3 className="font-semibold text-sm text-foreground">Publishing</h3>
+              {editing ? (
+                <>
+                  <button
+                    onClick={saveEdit}
+                    disabled={publishing || !title.trim() || !body.trim() || unchanged}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-90 disabled:opacity-50 transition-opacity"
+                  >
+                    <Send className="h-4 w-4" />
+                    {publishing ? 'Saving...' : 'Save Changes'}
+                  </button>
+                  <button
+                    onClick={() => navigate(-1)}
+                    disabled={publishing}
+                    className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg border border-border text-foreground font-medium hover:bg-muted/50 disabled:opacity-50 transition-colors"
+                  >
+                    Cancel
+                  </button>
+                  <p className="text-xs text-muted-foreground text-center">
+                    {unchanged ? 'No changes yet.' : 'Updates the post on the Steem blockchain. Votes and rewards stay.'}
+                  </p>
+                </>
+              ) : (
+              <>
               <button
                 onClick={publish}
                 disabled={publishing || !title.trim() || !body.trim() || needsTag}
@@ -540,6 +690,8 @@ export default function WritePage() {
                     ? `Publishes to @${currentUser.username}'s blog and the ${destinationTitle} community.`
                     : `Publishes to @${currentUser.username}'s blog.`}
               </p>
+              </>
+              )}
             </div>
           </div>
         </div>

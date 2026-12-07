@@ -54,6 +54,8 @@ export interface Post {
   postId?: number;
   /** 0 for a top-level post; n for a comment n levels below its root post */
   depth?: number;
+  /** When it was last edited (ISO, UTC); the same as createdAt if never */
+  updatedAt?: string;
   /** For comments: who they reply to */
   parentAuthor?: string;
   /** For comments: the thread's root post */

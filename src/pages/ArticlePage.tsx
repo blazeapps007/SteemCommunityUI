@@ -11,7 +11,8 @@ import { fetchPost, resolveShortId } from '@/services/steem.posts';
 import { fetchComments } from '@/services/steem.comments';
 import { useAppStore } from '@/store/useAppStore';
 import type { Post, Comment as CommentType } from '@/services/api.interface';
-import { ArrowLeft, Clock, CornerDownRight, Share2, User } from 'lucide-react';
+import { ArrowLeft, Clock, CornerDownRight, Pencil, Share2, User } from 'lucide-react';
+import { isOwner } from '@/config/site';
 import { BookmarkButton } from '@/components/BookmarkButton';
 import { RoleBadge } from '@/components/RoleBadge';
 import { isSpamAccount } from '@/lib/spam';
@@ -167,6 +168,11 @@ export default function ArticlePage() {
     return <Layout><div className="reading-width py-16 text-center text-muted-foreground">Post not found.</div></Layout>;
   }
 
+  // Only the owner writes here (Write is theirs), so only they get Edit, on their own posts
+  const canEdit = !!currentUser && isOwner(currentUser.username) && post.author.username === currentUser.username && !post.depth;
+  // Edited more than a minute after it was published
+  const edited = !!post.updatedAt && Date.parse(post.updatedAt) - Date.parse(post.createdAt) > 60_000;
+
   return (
     <Layout>
       <article className="reading-width">
@@ -213,6 +219,12 @@ export default function ArticlePage() {
                   {new Date(post.createdAt).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })}
                   <span>·</span>
                   <span className="flex items-center gap-1"><Clock className="h-3.5 w-3.5" />{post.readingTime} min read</span>
+                  {edited && (
+                    <>
+                      <span>·</span>
+                      <span title={`Last edited ${new Date(post.updatedAt!).toLocaleString()}`}>Edited</span>
+                    </>
+                  )}
                 </p>
               </div>
             </Link>
@@ -246,6 +258,14 @@ export default function ArticlePage() {
             <span className="text-sm font-semibold text-primary">${post.payout.toFixed(2)}</span>
           </div>
           <div className="flex items-center gap-2">
+            {canEdit && (
+              <Link
+                to={`/write?edit=${encodeURIComponent(post.id)}`}
+                className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+              >
+                <Pencil className="h-4 w-4" /> Edit
+              </Link>
+            )}
             <button className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted transition-colors">
               <Share2 className="h-5 w-5" />
             </button>
