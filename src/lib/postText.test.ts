@@ -1,26 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { excerpt, firstImage, shortPath, shortTitle, slugify } from './postText';
+import { excerpt, firstImage, shortPath, shortTitle } from './postText';
 import { relatedPosts } from './related';
 
-describe('slugify', () => {
-  it('keeps latin letters and digits, joined by hyphens', () => {
-    expect(slugify('Quick Takeaways From Quantum-Proofing STEEM!')).toBe('quick-takeaways-from-quantum-proofing-steem');
-    expect(slugify("Steem's  Café — v2.0")).toBe('steems-cafe-v2-0');
-  });
-  it('cuts long titles at a hyphen', () => {
-    const slug = slugify('Quick Takeaways From Quantum-Proofing STEEM and Preparing SteemVM for the Post-Quantum Era');
-    expect(slug.length).toBeLessThanOrEqual(60);
-    expect(slug).toBe('quick-takeaways-from-quantum-proofing-steem-and-preparing');
-  });
-  it('is empty for titles with nothing usable', () => {
-    expect(slugify('日本語のタイトル')).toBe('');
-  });
-});
-
 describe('shortPath', () => {
-  it('adds the slug when there is one', () => {
-    expect(shortPath(114396335, 'Hello World')).toBe('/p/114396335/hello-world');
-    expect(shortPath(1, '日本語')).toBe('/p/1');
+  it('is the chain id alone', () => {
+    expect(shortPath(114396335)).toBe('/p/114396335');
   });
 });
 

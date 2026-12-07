@@ -7,8 +7,7 @@
  * at /<key>.txt (public/). Google doesn't use IndexNow; it reads the sitemap.
  */
 
-import { shortPath, shortTitle } from "../src/lib/postText.js";
-import { stripFooter } from "../src/lib/postFooter.js";
+import { shortPath } from "../src/lib/postText.js";
 import { extractTags } from "../src/lib/tags.js";
 import { OWNER, rpc } from "./rpc.js";
 import { siteUrlFor } from "./site.js";
@@ -65,7 +64,7 @@ export async function indexNowHandler(req: Request): Promise<Response> {
     /* none */
   }
   const urlList = [
-    `${siteUrl}${shortPath(post.id!, post.title?.trim() || shortTitle(stripFooter(post.body || "")))}`,
+    `${siteUrl}${shortPath(post.id!)}`,
     `${siteUrl}/`,
     ...tags.map((t) => `${siteUrl}/tag/${encodeURIComponent(t)}`),
   ];

@@ -201,7 +201,7 @@ export default function WritePage() {
       ...(image ? { image: [image] } : {}),
       // Steemit (and other front ends) point their <link rel="canonical"> here, so search engines treat
       // this site as the original. The chain id isn't known before broadcasting, so this is the long
-      // URL, which redirects to /p/<id>/<slug>.
+      // URL, which redirects to /p/<id>.
       ...(siteConfig.siteUrl ? { canonical_url: `${siteConfig.siteUrl}/post/${currentUser.username}/${permlink}` } : {}),
     });
 

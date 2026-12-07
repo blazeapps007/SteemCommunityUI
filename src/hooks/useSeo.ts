@@ -5,7 +5,7 @@ interface Seo {
   /** Page title; the site name is appended. Omit for the home page's default title. */
   title?: string;
   description?: string;
-  /** Path of the page's canonical URL (e.g. /p/123/slug); omit for none */
+  /** Path of the page's canonical URL (e.g. /p/123); omit for none */
   path?: string | null;
   /** Keep the page out of search results (links on it are still followed) */
   noindex?: boolean;

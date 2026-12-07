@@ -22,7 +22,7 @@ export function RelatedPosts({ permlink, tags }: { permlink: string; tags: strin
         {related.map((p) => (
           <Link
             key={p.permlink}
-            to={p.id ? shortPath(p.id, p.title) : `/post/${siteConfig.ownerAccount}/${p.permlink}`}
+            to={p.id ? shortPath(p.id) : `/post/${siteConfig.ownerAccount}/${p.permlink}`}
             className="group flex gap-3 p-3 rounded-lg border border-border bg-card hover:border-primary/40 transition-colors"
           >
             {p.image && (

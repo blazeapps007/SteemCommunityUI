@@ -1,6 +1,6 @@
 /**
  * GET /sitemap.xml (rewritten to /api/sitemap): the home page, About, every one of the owner's posts at
- * its canonical /p/<id>/<slug> URL with its last edit and picture, and every topic page. Resteems,
+ * its canonical /p/<id> URL with its last edit and picture, and every topic page. Resteems,
  * comments and other people's pages aren't listed. Cached at the CDN like the archive it's built from.
  */
 

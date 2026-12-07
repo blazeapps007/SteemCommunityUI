@@ -23,7 +23,7 @@ import { useSeo } from '@/hooks/useSeo';
 import { RelatedPosts } from '@/components/RelatedPosts';
 
 export default function ArticlePage() {
-  const { id, '*': rest, postId: shortParam } = useParams();
+  const { id, '*': rest, postId: shortParam, slug } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
   const from = (location.state as { from?: { label: string; path: string } })?.from;
@@ -127,7 +127,12 @@ export default function ArticlePage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [post?.id]);
 
-  // Show the owner's posts under their short link, e.g. /p/114392917/some-title (keeps #comments and history state)
+  // Older links with a title slug (/p/114392917/some-title) show the canonical /p/114392917
+  useEffect(() => {
+    if (slug && shortId != null) navigate(`/p/${shortId}${location.hash}`, { replace: true, state: location.state });
+  }, [slug, shortId, navigate, location.hash, location.state]);
+
+  // Show the owner's posts under their short link, e.g. /p/114392917 (keeps #comments and history state)
   useEffect(() => {
     if (longId && post?.shortLink && post.postId && post.id === longId) {
       navigate(`${postPath(post)}${location.hash}`, { replace: true, state: location.state });

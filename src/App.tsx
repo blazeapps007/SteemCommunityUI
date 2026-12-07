@@ -40,7 +40,7 @@ const App = () => (
             <Route path="/login" element={<LoginPage />} />
             <Route path="/settings" element={<SettingsPage />} />
             <Route path="/post/:id/*" element={<ArticlePage />} />
-            {/* Short link: /p/<chain id>/<title slug> for the owner's own posts (the slug is optional) */}
+            {/* Short link: /p/<chain id> for the owner's own posts; older /p/<id>/<slug> links are swapped for it */}
             <Route path="/p/:postId/:slug?" element={<ArticlePage />} />
             <Route path="/write" element={<WritePage />} />
             <Route path="/tag/:tag" element={<TagPage />} />

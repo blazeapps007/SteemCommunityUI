@@ -5,7 +5,7 @@
  *
  *   /                      latest posts and topics
  *   /about                 the owner's profile and recent posts
- *   /p/<id>/<slug>         an owner's post (canonical URL; /p/<id> or a stale slug redirects here)
+ *   /p/<id>                an owner's post (canonical URL; older /p/<id>/<slug> links redirect here)
  *   /post/author/permlink  owner's posts redirect to /p/…; comments and others' posts are noindex
  *   /tag/<tag>             the owner's posts on a topic
  *   /user/<name>           noindex (other people's profiles); the owner's redirects to /about
@@ -142,7 +142,7 @@ async function permlinkForId(chainId: number, archive: ArchivePost[] | null): Pr
 interface Head {
   title: string;
   description: string;
-  /** Path of the canonical URL, e.g. /p/123/slug */
+  /** Path of the canonical URL, e.g. /p/123 */
   path: string;
   image?: string;
   /** false: noindex, follow */
@@ -553,7 +553,7 @@ export async function renderPath(rawPath: string, siteUrl: string): Promise<Rend
     const permlink = await permlinkForId(Number(short[1]), archive);
     const raw = permlink ? await fetchPost(OWNER, permlink) : null;
     if (!raw || raw.depth > 0) return notFound(siteUrl);
-    const canonical = shortPath(Number(short[1]), raw.title?.trim() || shortTitle(stripFooter(raw.body || "")));
+    const canonical = shortPath(Number(short[1]));
     return path === canonical ? postPage(siteUrl, raw, canonical) : redirect(canonical);
   }
 
@@ -564,7 +564,7 @@ export async function renderPath(rawPath: string, siteUrl: string): Promise<Rend
     const raw = await fetchPost(author, permlink);
     if (!raw) return notFound(siteUrl);
     if (author === OWNER && raw.depth === 0 && raw.id) {
-      return redirect(shortPath(raw.id, raw.title?.trim() || shortTitle(stripFooter(raw.body || ""))));
+      return redirect(shortPath(raw.id));
     }
     return postPage(siteUrl, raw, null);
   }
@@ -578,7 +578,7 @@ const CACHE: Record<number, string> = {
   404: "public, max-age=0, s-maxage=300",
 };
 
-/** GET /api/page?path=/p/123/slug (or any page URL, rendered for its own path) */
+/** GET /api/page?path=/p/123 (or any page URL, rendered for its own path) */
 export async function pageHandler(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const path = url.pathname === "/api/page" ? url.searchParams.get("path") || "/" : url.pathname;

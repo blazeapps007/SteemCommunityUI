@@ -1,5 +1,5 @@
 /**
- * Every top-level post the site owner wrote, in a compact form: chain id (for /p/<id>/<slug>), title,
+ * Every top-level post the site owner wrote, in a compact form: chain id (for /p/<id>), title,
  * dates, topics, picture and excerpt. Resteems aren't included.
  *
  * Loading it reads every post from the chain (bridge.get_account_posts sort `posts`, then chain ids from
@@ -129,7 +129,7 @@ export const loadArchive = swrMemo(load, 10 * 60 * 1000, 24 * 60 * 60 * 1000);
 
 /** Site path of an archived post: its short link, or the long form if its chain id is unknown */
 export function archivePath(p: Pick<ArchivePost, "id" | "permlink" | "title">): string {
-  return p.id ? shortPath(p.id, p.title) : `/post/${OWNER}/${p.permlink}`;
+  return p.id ? shortPath(p.id) : `/post/${OWNER}/${p.permlink}`;
 }
 
 export async function archiveHandler(): Promise<Response> {

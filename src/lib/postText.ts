@@ -33,28 +33,11 @@ export function shortTitle(body: string): string {
 }
 
 /**
- * The readable part of a post URL, e.g. "Quantum-Proofing STEEM!" → "quantum-proofing-steem".
- * Latin letters and digits only (accents dropped), at most `max` characters, cut at a hyphen;
- * '' when nothing usable is left (e.g. a title in another script).
+ * Path of one of the owner's posts by chain id: /p/<id>. No title slug: it keeps links short, and the URL
+ * stays the same when the title is edited. Older /p/<id>/<slug> links redirect here.
  */
-export function slugify(title: string, max = 60): string {
-  const slug = (title || '')
-    .normalize('NFKD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-    .replace(/['’]/g, '')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (slug.length <= max) return slug;
-  const cut = slug.slice(0, max);
-  const dash = cut.lastIndexOf('-');
-  return (dash > max / 2 ? cut.slice(0, dash) : cut).replace(/-+$/, '');
-}
-
-/** Path of one of the owner's posts by chain id: /p/<id>/<slug>, or /p/<id> when the title has no slug */
-export function shortPath(chainId: number, title: string): string {
-  const slug = slugify(title);
-  return slug ? `/p/${chainId}/${slug}` : `/p/${chainId}`;
+export function shortPath(chainId: number): string {
+  return `/p/${chainId}`;
 }
 
 /** The post's picture: json_metadata.image[0], else the first image URL in the body */
