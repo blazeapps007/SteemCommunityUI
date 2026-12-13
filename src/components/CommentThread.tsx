@@ -1,8 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { Send, ChevronDown, Loader2, MessageSquare } from 'lucide-react';
-import MarkdownPreview from '@uiw/react-markdown-preview';
-import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
-import { lazyImages } from '@/lib/markdownRewrite';
+import { SteemMarkdown } from './SteemMarkdown';
 import { VoteButtons } from './VoteButtons';
 import type { Comment } from '@/services/api.interface';
 import { fetchDeeperReplies } from '@/services/steem.comments';
@@ -286,7 +284,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
         <Link to={`/user/${comment.author.username}`}>
           <img src={comment.author.avatar} alt="" className="h-7 w-7 rounded-full" />
         </Link>
-        <div className="flex-1 space-y-1">
+        <div className="flex-1 min-w-0 space-y-1">
           <div className="flex items-center gap-2 text-sm">
             <Link to={`/user/${comment.author.username}`} className="font-medium text-foreground hover:text-primary transition-colors">
               {comment.author.displayName}
@@ -322,9 +320,7 @@ function CommentItem({ comment, depth = 0 }: { comment: Comment; depth?: number 
               </div>
             </div>
           ) : (
-          <div className="text-sm text-foreground/90 [&_.wmde-markdown]:!bg-transparent [&_.wmde-markdown]:!text-inherit [&_.wmde-markdown]:!text-sm" data-color-mode="auto">
-            <MarkdownPreview source={normalizeSteemMarkdown(body)} style={{ backgroundColor: 'transparent', color: 'inherit', fontSize: 'inherit' }} rehypeRewrite={lazyImages} />
-          </div>
+          <SteemMarkdown body={body} variant="comment" />
           )}
           <div className="flex items-center gap-3">
             <VoteButtons postId={comment.id} votes={comment.votes} userVote={comment.userVote} size="sm" />

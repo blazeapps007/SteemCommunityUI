@@ -263,3 +263,40 @@ html {
 .md-preview-themed.wmde-markdown table td {
   border-color: hsl(var(--border)) !important;
 }
+
+/* SteemMarkdown (posts, comments, editor preview): long links, words and code stay inside the column */
+.steem-markdown .wmde-markdown {
+  overflow-wrap: anywhere;
+}
+
+.steem-markdown .wmde-markdown pre,
+.steem-markdown .wmde-markdown table {
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.steem-markdown .wmde-markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Comments: the post's look at a slightly smaller size, tall images capped */
+.steem-markdown-comment .wmde-markdown {
+  font-size: 0.9375rem !important;
+  line-height: 1.6;
+}
+
+.steem-markdown-comment .wmde-markdown > :last-child {
+  margin-bottom: 0 !important;
+}
+
+.steem-markdown-comment .wmde-markdown h1,
+.steem-markdown-comment .wmde-markdown h2 {
+  font-size: 1.25em !important;
+}
+
+.steem-markdown-comment .wmde-markdown img {
+  max-height: 32rem;
+  width: auto;
+  object-fit: contain;
+}

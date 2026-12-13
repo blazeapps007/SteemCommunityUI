@@ -1,8 +1,6 @@
 import { OptimizedImage } from '@/components/OptimizedImage';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useParams, Link, useLocation, useNavigate } from 'react-router-dom';
-import MarkdownPreview from '@uiw/react-markdown-preview';
-import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
 import { Layout } from '@/components/Layout';
 import { VoteButtons } from '@/components/VoteButtons';
 import { CommentThread } from '@/components/CommentThread';
@@ -18,7 +16,7 @@ import { RoleBadge } from '@/components/RoleBadge';
 import { isSpamAccount } from '@/lib/spam';
 import { track } from '@vercel/analytics/react';
 import { postPath } from '@/lib/postLink';
-import { optimizedBodyImages, restoreFailedImages } from '@/lib/markdownRewrite';
+import { SteemMarkdown } from '@/components/SteemMarkdown';
 import { useSeo } from '@/hooks/useSeo';
 import { RelatedPosts } from '@/components/RelatedPosts';
 
@@ -139,9 +137,6 @@ export default function ArticlePage() {
     }
   }, [longId, post, navigate, location.hash, location.state]);
 
-  // Body images that the image optimizer fails to serve fall back to their original URL
-  const bodyRef = useRef<HTMLDivElement>(null);
-  useEffect(() => (bodyRef.current ? restoreFailedImages(bodyRef.current) : undefined), [post]);
 
   // Only the owner's own posts are indexed, under their short link; comment links, resteemed posts and
   // missing posts are kept out of search
@@ -242,14 +237,7 @@ export default function ArticlePage() {
         )}
 
         {/* Body */}
-        <div className="mb-8" data-color-mode="auto" ref={bodyRef}>
-          <MarkdownPreview
-            source={normalizeSteemMarkdown(post.body)}
-            className="md-preview-themed"
-            style={{ backgroundColor: 'transparent', color: 'inherit' }}
-            rehypeRewrite={optimizedBodyImages}
-          />
-        </div>
+        <SteemMarkdown body={post.body} className="mb-8" />
 
         {/* Tags */}
         <div className="flex flex-wrap gap-2 mb-6">

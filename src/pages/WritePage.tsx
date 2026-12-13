@@ -17,8 +17,7 @@ import {
 import { createDraft, updateDraft, fetchDrafts, deleteDraft, type Draft } from '@/services/drafts.service';
 import { ArrowLeft, Send, Save, Tag, X, Settings, Eye, Columns2, Pencil, LogIn, FolderOpen, Trash2, ChevronDown, ChevronUp, Clock, Lock } from 'lucide-react';
 import { MarkdownEditor } from '@/components/MarkdownEditor';
-import MarkdownPreview from '@uiw/react-markdown-preview';
-import { normalizeSteemMarkdown } from '@/lib/steemMarkdown';
+import { SteemMarkdown } from '@/components/SteemMarkdown';
 import { toast } from 'sonner';
 import { withFooter } from '@/lib/postFooter';
 import { useSeo } from '@/hooks/useSeo';
@@ -444,13 +443,7 @@ export default function WritePage() {
                   <MarkdownEditor value={body} onChange={setBody} height={680} preview="edit" />
                 </div>
                 <div className="rounded-xl border border-border bg-card p-6 overflow-auto" style={{ maxHeight: 740 }}>
-                  <div data-color-mode="auto">
-                    <MarkdownPreview
-                      source={body ? normalizeSteemMarkdown(body) : '*Start writing to see a preview…*'}
-                      className="md-preview-themed"
-                      style={{ backgroundColor: 'transparent', color: 'inherit' }}
-                    />
-                  </div>
+                  <SteemMarkdown body={body || '*Start writing to see a preview…*'} />
                 </div>
               </div>
             )}
@@ -471,13 +464,7 @@ export default function WritePage() {
                     <p className="text-xs text-muted-foreground">Just now · {destinationTitle || (tags[0] ? `#${tags[0]}` : 'My blog')}</p>
                   </div>
                 </div>
-                <div data-color-mode="auto">
-                  <MarkdownPreview
-                    source={body ? normalizeSteemMarkdown(body) : '*Start writing to see a preview…*'}
-                    className="md-preview-themed"
-                    style={{ backgroundColor: 'transparent', color: 'inherit' }}
-                  />
-                </div>
+                <SteemMarkdown body={body || '*Start writing to see a preview…*'} />
               </div>
             )}
 

@@ -103,6 +103,8 @@ Login ownership is proven only in the browser: a Keychain signature or the posti
 
 Dark mode only by default (`next-themes`, `defaultTheme="dark"`, `enableSystem={false}`). Colors are HSL CSS variables in `src/index.css`. Fonts: Space Grotesk (headings), Inter (body), JetBrains Mono (code/tags). shadcn primitives are in `src/components/ui/`.
 
+Post and comment bodies (and the Write preview) all render through `SteemMarkdown` (`src/components/SteemMarkdown.tsx`): `normalizeSteemMarkdown`, the `.md-preview-themed` theme, `data-color-mode` from the site theme (not the OS), optimized images with fallback (`optimizedBodyImages` / `optimizedCommentImages`), and wrapping of long links and code (`.steem-markdown` in `index.css`). `variant="comment"` is the same look at a smaller size with tall images capped.
+
 ### Other agent docs
 
 `README.md`, `AGENTS.md`, `QWEN.md`, `replit.md` and `.replit` describe an older Express + Drizzle community setup that no longer exists. Their `server/` is not today's `server/`. Where they conflict with this file, trust the code.

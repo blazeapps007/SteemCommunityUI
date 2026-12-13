@@ -10,22 +10,31 @@ export function lazyImages(node: HastNode) {
 }
 
 /**
- * For an article body: lazy images, served resized through the image optimizer (src/lib/images.ts) at the
- * article's width. The original URL stays in data-original for `restoreFailedImages`.
+ * A `rehypeRewrite` for markdown bodies: lazy images, served resized through the image optimizer
+ * (src/lib/images.ts) for a column `width` px wide. The original URL stays in data-original for
+ * `restoreFailedImages`.
  */
-export function optimizedBodyImages(node: HastNode) {
-  lazyImages(node);
-  if (node.type !== 'element' || node.tagName !== 'img') return;
-  const src = typeof node.properties?.src === 'string' ? node.properties.src : '';
-  if (!canOptimize(src)) return;
-  node.properties = {
-    ...node.properties,
-    src: optimizedImage(src, 828),
-    srcSet: widthSrcSet(src, [640, 828, 1080, 1200]),
-    sizes: '(max-width: 768px) 100vw, 720px',
-    dataOriginal: src,
+function optimizedImages(width: number, widths: number[], sizes: string) {
+  return (node: HastNode) => {
+    lazyImages(node);
+    if (node.type !== 'element' || node.tagName !== 'img') return;
+    const src = typeof node.properties?.src === 'string' ? node.properties.src : '';
+    if (!canOptimize(src)) return;
+    node.properties = {
+      ...node.properties,
+      src: optimizedImage(src, width),
+      srcSet: widthSrcSet(src, widths),
+      sizes,
+      dataOriginal: src,
+    };
   };
 }
+
+/** Images in an article body (up to 720 px wide) */
+export const optimizedBodyImages = optimizedImages(828, [640, 828, 1080, 1200], '(max-width: 768px) 100vw, 720px');
+
+/** Images in a comment (a narrower, indented column) */
+export const optimizedCommentImages = optimizedImages(640, [384, 640, 828, 1080], '(max-width: 768px) 90vw, 640px');
 
 /**
  * Capture-phase `error` listener for a container of optimized body images: an image the optimizer failed
